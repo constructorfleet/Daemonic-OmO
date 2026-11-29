@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { createApiClient } from "../../lib/api"
+import { ApiError, createApiClient } from "../../lib/api"
 import type { ProjectTaskDocument, ProjectTaskItem } from "../../lib/project-activity-model"
 import { projectTaskDocumentQueryKey } from "../../lib/project-task-stream"
 import { PROJECTS_QUERY_KEY, createStreamStore } from "../../lib/stream"
@@ -62,25 +62,35 @@ export function useSessionExplorer(searchProjectId?: string, searchSessionId?: s
     enabled: selectedProject !== undefined,
     staleTime: 0,
   })
-  const items = useMemo(() => {
-    const taskItems = taskDocument.data?.snapshot.items
-    if (taskItems === undefined || searchSessionId === undefined ||
-      taskItems.some((item) => item.kind === "main" && item.rootSessionId === searchSessionId)) {
-      return taskItems ?? []
-    }
-    return [
-      ...taskItems,
-      {
-        id: `main:${searchSessionId}`,
-        kind: "main",
-        rootSessionId: searchSessionId,
-        depth: 0,
-      } satisfies ProjectTaskItem,
-    ]
-  }, [taskDocument.data?.snapshot.items, searchSessionId])
+  const taskItems = taskDocument.data?.snapshot.items
+  const agentDirHash = taskDocument.data?.snapshot.agentDirHash
+  // A linked session outside the task tree (a run's root session) is listed only once its transcript exists;
+  // a session that is not there stays "not found" instead of appearing as an empty main session.
+  const linkedItem = useMemo((): ProjectTaskItem | null => {
+    if (taskItems === undefined || searchSessionId === undefined) return null
+    if (taskItems.some((item) => item.kind === "main" && item.rootSessionId === searchSessionId)) return null
+    return { id: `main:${searchSessionId}`, kind: "main", rootSessionId: searchSessionId, depth: 0 }
+  }, [taskItems, searchSessionId])
+  const linkedTranscriptId = selectedProject === undefined || linkedItem === null
+    ? null
+    : transcriptDocumentId(selectedProject.id, linkedItem, agentDirHash)
+  const linkedTranscript = useQuery({
+    queryKey: ["transcript", linkedTranscriptId],
+    queryFn: async () => {
+      if (linkedTranscriptId === null) throw new TypeError("No linked session is selected")
+      return parseTranscriptState(await api.getDocument(linkedTranscriptId))
+    },
+    enabled: linkedTranscriptId !== null,
+    staleTime: Infinity,
+  })
+  const linkedMissing = linkedTranscript.error instanceof ApiError && linkedTranscript.error.code === "not_found"
+  const linkedPending = linkedItem !== null && linkedTranscript.isPending
+  const items = useMemo(
+    () => linkedItem === null || linkedPending || linkedMissing ? taskItems ?? [] : [...(taskItems ?? []), linkedItem],
+    [taskItems, linkedItem, linkedPending, linkedMissing],
+  )
   const selectedItem = items.find((item) => item.id === selectedId) ?? null
   const viewedItem = items.find((item) => item.id === viewedId) ?? selectedItem
-  const agentDirHash = taskDocument.data?.snapshot.agentDirHash
   const transcriptId = selectedProject === undefined
     ? null
     : viewedItem === null
@@ -162,7 +172,7 @@ export function useSessionExplorer(searchProjectId?: string, searchSessionId?: s
     },
     selection: {
       items,
-      itemsReady: taskDocument.data !== undefined,
+      itemsReady: taskDocument.data !== undefined && !linkedPending,
       selectedId,
       viewedItem,
       selectItem,
