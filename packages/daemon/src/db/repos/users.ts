@@ -123,6 +123,9 @@ function decodeUser(row: UserRow): User {
 
 export function createUserRepository(db: Database, ledger: EventLedger) {
   return {
+    list(): readonly User[] {
+      return db.query<UserRow, []>("SELECT * FROM users ORDER BY created_at, id").all().map(decodeUser)
+    },
     get(id: User["id"]): User | null {
       const row = db.query<UserRow, [string]>("SELECT * FROM users WHERE id = ?").get(id)
       return row === null ? null : decodeUser(row)

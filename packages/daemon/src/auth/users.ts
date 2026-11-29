@@ -42,7 +42,18 @@ function agentDirName(subject: string): string {
   return `${safe}-${createHash("sha256").update(subject).digest("hex").slice(0, 12)}`
 }
 
+export function agentDirForSubject(root: string, subject: string): string {
+  return join(root, agentDirName(subject))
+}
+
 export type Admission = { readonly kind: "admitted"; readonly user: User } | { readonly kind: "denied" }
+
+export interface ProvisionUserInput {
+  readonly issuer: string
+  readonly subject: string
+  readonly email?: string
+  readonly agentDir?: string
+}
 
 export function createUserDirectory(deps: AuthDeps, store: AuthStore) {
   const { config, repos, clock, rng } = deps
@@ -162,8 +173,28 @@ export function createUserDirectory(deps: AuthDeps, store: AuthStore) {
         email: claims.email ?? "",
         name: claims.name ?? claims.email ?? claims.subject,
         role: "member",
-        agentDir: join(config.users.defaultAgentDirRoot, agentDirName(claims.subject)),
+        agentDir: agentDirForSubject(config.users.defaultAgentDirRoot, claims.subject),
       }), claims, false)
+    },
+
+    provision(input: ProvisionUserInput): User {
+      const identity = { issuer: input.issuer, sub: input.subject }
+      const existing = repos.users.findByOidc(identity.issuer, identity.sub)
+      const at = nowIso()
+      const user = existing !== null
+        ? {
+          ...existing,
+          email: input.email ?? existing.email,
+          agentDir: input.agentDir ?? existing.agentDir,
+          updatedAt: at,
+        }
+        : newUser(identity, {
+          email: input.email ?? "",
+          name: input.email ?? input.subject,
+          role: "member",
+          agentDir: input.agentDir ?? agentDirForSubject(config.users.defaultAgentDirRoot, input.subject),
+        })
+      return save(user)
     },
   }
 }

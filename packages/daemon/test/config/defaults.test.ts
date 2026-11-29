@@ -79,14 +79,25 @@ describe("loadConfig defaults", () => {
         observerMaxOlderTurns: 5_000,
         observerPageMaxTurns: 500,
         observerImageCacheBytes: 67_108_864,
+        dagRunMaxBytes: 512 * 1024,
         threadMessageMaxBytes: 1_048_576,
         threadQueueTtlMs: 86_400_000,
         omoCommandTimeoutMs: 120_000,
         omoCommandStderrTailChars: 500,
+        oidcProviderTimeoutMs: 120_000,
+        bridgeStderrTailChars: 8_192,
+        bridgeStopGraceMs: 10_000,
+        bridgeRestartBackoffInitialMs: 500,
+        bridgeRestartBackoffFactor: 2,
+        bridgeRestartBackoffMaxMs: 30_000,
         schedulerMaxTickIntervalMs: 30_000,
         schedulerClockJumpMs: 5_000,
         scheduleHorizonMs: 157_680_000_000,
         schedulePreviewMaxCount: 1_000,
+        cliStartupTimeoutMs: 300_000,
+        cliStartupPollIntervalMs: 500,
+        cliCommandTimeoutMs: 120_000,
+        gitCommandTimeoutMs: 300_000,
       },
       omo: { bin: TEST_OMO.bin, pluginRoot: TEST_OMO.pluginRoot },
     })
@@ -122,7 +133,21 @@ describe("loadConfig defaults", () => {
         "loopCarryForwardBytes": 4096
       },
       "hardCaps": { "loopMaxConsecutiveFailures": 20, "loopCheckTimeoutMs": 1200000 },
-      "limits": { "schedulePreviewMaxCount": 24, "loopCheckTimeoutMs": 900000 },
+      "limits": {
+        "schedulePreviewMaxCount": 24,
+        "dagRunMaxBytes": 2048,
+        "loopCheckTimeoutMs": 900000,
+        "cliStartupTimeoutMs": 90000,
+        "cliStartupPollIntervalMs": 250,
+        "oidcProviderTimeoutMs": 180000,
+        "bridgeStderrTailChars": 4096,
+        "bridgeStopGraceMs": 2500,
+        "bridgeRestartBackoffInitialMs": 750,
+        "bridgeRestartBackoffFactor": 3,
+        "bridgeRestartBackoffMaxMs": 45000,
+        "cliCommandTimeoutMs": 90000,
+        "gitCommandTimeoutMs": 180000
+      },
       "trustedProxies": ["10.0.0.2"],
     }`)
 
@@ -149,6 +174,17 @@ describe("loadConfig defaults", () => {
     expect(loaded.config.hardCaps.loopCheckTimeoutMs).toBe(1_200_000)
     expect(loaded.config.limits.loopCheckTimeoutMs).toBe(900_000)
     expect(loaded.config.limits.schedulePreviewMaxCount).toBe(24)
+    expect(loaded.config.limits.dagRunMaxBytes).toBe(2_048)
+    expect(loaded.config.limits.cliStartupTimeoutMs).toBe(90_000)
+    expect(loaded.config.limits.cliStartupPollIntervalMs).toBe(250)
+    expect(loaded.config.limits.oidcProviderTimeoutMs).toBe(180_000)
+    expect(loaded.config.limits.bridgeStderrTailChars).toBe(4_096)
+    expect(loaded.config.limits.bridgeStopGraceMs).toBe(2_500)
+    expect(loaded.config.limits.bridgeRestartBackoffInitialMs).toBe(750)
+    expect(loaded.config.limits.bridgeRestartBackoffFactor).toBe(3)
+    expect(loaded.config.limits.bridgeRestartBackoffMaxMs).toBe(45_000)
+    expect(loaded.config.limits.cliCommandTimeoutMs).toBe(90_000)
+    expect(loaded.config.limits.gitCommandTimeoutMs).toBe(180_000)
     expect(loaded.config.trustedProxies).toEqual(["10.0.0.2"])
     expect(loaded.config.hardCaps.maxRunning).toBe(32)
   })

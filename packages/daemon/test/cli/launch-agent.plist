@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.omo-daemonic.daemon</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/tester/.omo-daemonic/runtime/bun-1.4.4/bun</string>
+    <string>/work/omo-daemonic/packages/daemon/src/cli/main.ts</string>
+    <string>serve</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/tester/.bun/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>OMO_DAEMONIC_HOME</key>
+    <string>/Users/tester/.omo-daemonic</string>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/tester/.omo-daemonic/logs/daemon.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/tester/.omo-daemonic/logs/daemon.err.log</string>
+</dict>
+</plist>

@@ -17,6 +17,8 @@ export interface Route {
   handle(request: Request, peer: string, params: RouteParams): Promise<Response> | Response
 }
 
+export type RouteDescription = Readonly<Pick<Route, "method" | "path">>
+
 export class RouteConflictError extends Error {
   readonly name = "RouteConflictError"
 
@@ -66,6 +68,10 @@ export class Router {
       entry.route.method === route.method && shape(entry.segments) === shape(segments))
     if (duplicate) throw new RouteConflictError(route.method, route.path)
     this.#entries.push({ route, segments })
+  }
+
+  describe(): readonly RouteDescription[] {
+    return this.#entries.map(({ route }) => ({ method: route.method, path: route.path }))
   }
 
   match(method: string, pathname: string): { readonly route: Route; readonly params: RouteParams } | null {

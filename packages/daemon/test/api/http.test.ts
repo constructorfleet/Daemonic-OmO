@@ -160,18 +160,30 @@ describe("http api", () => {
     emit(target, alice.user.id, 3)
     const headSeq = target.app.ctx.ledger.headSeq()
     const before: unknown = await (await fetch(`${target.url}/api/v1/health`, { headers: adminHeaders(target) })).json()
-    target.app.ctx.db.query("INSERT INTO meta(key, value) VALUES ('omo.compat', ?)")
+    expect(before).toMatchObject({ version: "0.0.0", incarnation: target.app.incarnation, headSeq })
+    expect(Array.isArray(field(field(before, "omo"), "checks"))).toBe(true)
+    const updated = target.app.ctx.db.query("UPDATE meta SET value = ? WHERE key = 'omo.compat'")
       .run(JSON.stringify({ omoVersion: "5.1.79", checks: [] }))
+    expect(updated.changes).toBe(1)
 
     const asMember: unknown = await (await fetch(`${target.url}/api/v1/health`, { headers: memberHeaders(target, alice) })).json()
 
-    expect(before).toEqual({ version: "0.0.0", incarnation: target.app.incarnation, headSeq, omo: null })
     expect(asMember).toEqual({
       version: "0.0.0",
       incarnation: target.app.incarnation,
       headSeq: aliceHead + 3,
       omo: { omoVersion: "5.1.79", checks: [] },
     })
+  })
+
+  test("admin compatibility inspection is denied to a member", async () => {
+    const target = await server()
+    const alice = await member(target, "alice")
+    const response = await fetch(`${target.url}/api/v1/admin/compat`, {
+      headers: memberHeaders(target, alice),
+    })
+
+    expect([response.status, await errorCode(response)]).toEqual([403, "forbidden"])
   })
 
   test("events page by the caller's cursor and refuse an expired cursor", async () => {

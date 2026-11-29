@@ -4,18 +4,22 @@ import type { FeatureContext, FeatureModule } from "./api/context"
 import { coreRoutes } from "./api/core-routes"
 import { createEventFeed } from "./api/feed"
 import { createIdempotency } from "./api/idempotency"
-import { Router } from "./api/routes"
+import { Router, type RouteDescription } from "./api/routes"
 import { createHttpHandler, type FetchHandler } from "./api/server"
 import { GUARD, Services } from "./api/services"
 import { createStreamHub, type StreamHub } from "./api/sse"
-import type { LoadedConfig } from "./config"
+import type { Env, LoadedConfig } from "./config"
 import { isPlainObject } from "./config/reader"
 import { ulid } from "./core/ids"
-import type { Clock, Fs, Gateway, Git, Rng } from "./core/ports"
+import type { Clock, Fs, GatewayFactory, Git, Rng } from "./core/ports"
 import { openDb } from "./db/db"
 import { EventLedger } from "./db/ledger"
 import { migrate } from "./db/migrations"
 import { createRepositories } from "./db/repos"
+import { LOOP_ENGINE } from "./loops/engine"
+import { OMO } from "./features/omo"
+import { RUNS } from "./runs/engine"
+import { SCHEDULER } from "./scheduler/scheduler"
 
 const FEATURES_DIR = fileURLToPath(new URL("./features", import.meta.url))
 const DEFAULT_STATIC_DIR = fileURLToPath(new URL("../../web/dist", import.meta.url))
@@ -25,7 +29,8 @@ export interface AppOptions {
   readonly loaded: LoadedConfig
   readonly clock: Clock
   readonly rng: Rng
-  readonly gateway: Gateway
+  readonly gatewayFactory?: GatewayFactory
+  readonly env?: Env
   readonly fs: Fs
   readonly git: Git
   readonly staticDir?: string | null
@@ -34,9 +39,12 @@ export interface AppOptions {
 export interface App {
   readonly ctx: FeatureContext
   readonly hub: StreamHub
+  readonly routeTable: readonly RouteDescription[]
   /** Fresh per start, so clients can tell a restarted daemon apart. */
   readonly incarnation: string
   readonly fetch: FetchHandler
+  start(): Promise<void>
+  shutdown(): Promise<void>
   close(): void
 }
 
@@ -72,24 +80,25 @@ async function registerFeatures(ctx: FeatureContext): Promise<void> {
 export async function createApp(options: AppOptions): Promise<App> {
   const { loaded, clock, rng } = options
   const db = openDb(loaded.home.databaseFile)
+  const services = new Services()
   try {
     migrate(db)
     const incarnation = ulid(rng, clock.now())
     db.query("UPDATE meta SET value = ? WHERE key = 'incarnation'").run(incarnation)
     const ledger = new EventLedger(db)
     const repos = createRepositories(db, ledger)
-    const services = new Services()
     const router = new Router()
     const ctx: FeatureContext = {
       config: loaded.config,
       secrets: loaded.secrets,
       home: loaded.home,
+      env: options.env ?? process.env,
       db,
       repos,
       ledger,
       clock,
       rng,
-      gateway: options.gateway,
+      ...(options.gatewayFactory === undefined ? {} : { gatewayFactory: options.gatewayFactory }),
       fs: options.fs,
       git: options.git,
       services,
@@ -111,18 +120,48 @@ export async function createApp(options: AppOptions): Promise<App> {
     await registerFeatures(ctx)
     services.require(GUARD)
     const staticDir = options.staticDir === undefined ? DEFAULT_STATIC_DIR : options.staticDir
+    let closed = false
+    const close = (): void => {
+      if (closed) return
+      closed = true
+      services.get(SCHEDULER)?.stop()
+      services.get(RUNS)?.stop()
+      hub.closeAll()
+      db.close()
+    }
     return {
       ctx,
       hub,
       incarnation,
+      routeTable: router.describe(),
       fetch: createHttpHandler({ router, services, staticDir }),
-      close() {
-        hub.closeAll()
-        db.close()
+      async start() {
+        const loops = services.get(LOOP_ENGINE)
+        await loops?.recover()
+        await services.require(RUNS).recover()
+        await loops?.recover()
+        await services.require(OMO).start()
+        await loops?.tick(clock.now())
+        services.require(RUNS).start()
+        services.require(SCHEDULER).start()
       },
+      async shutdown() {
+        services.get(SCHEDULER)?.stop()
+        services.get(RUNS)?.stop()
+        try {
+          await services.get(OMO)?.stop()
+        } finally {
+          close()
+        }
+      },
+      close,
     }
   } catch (error) {
-    db.close()
+    try {
+      await services.get(OMO)?.stop()
+    } finally {
+      db.close()
+    }
     throw error
   }
 }

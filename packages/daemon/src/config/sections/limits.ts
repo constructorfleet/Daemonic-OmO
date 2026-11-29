@@ -6,6 +6,21 @@ import { DEFAULT_LIMITS, type HardCapsConfig, type LimitsConfig } from "../types
 const THREAD_MESSAGE_MAX_BYTES_CEILING = 1_048_576
 
 export function readLimits(reader: Reader, raw: Record<string, unknown>, hardCaps: HardCapsConfig): LimitsConfig {
+  const bridgeRestartBackoffInitialMs = reader.integer(
+    "limits.bridgeRestartBackoffInitialMs",
+    raw.bridgeRestartBackoffInitialMs,
+    DEFAULT_LIMITS.bridgeRestartBackoffInitialMs,
+    1,
+  )
+  const bridgeRestartBackoffMaxMs = reader.integer(
+    "limits.bridgeRestartBackoffMaxMs",
+    raw.bridgeRestartBackoffMaxMs,
+    DEFAULT_LIMITS.bridgeRestartBackoffMaxMs,
+    1,
+  )
+  if (bridgeRestartBackoffMaxMs < bridgeRestartBackoffInitialMs) {
+    reader.issue("limits.bridgeRestartBackoffMaxMs", "must be greater than or equal to limits.bridgeRestartBackoffInitialMs")
+  }
   return {
     sessionTtlMs: reader.integer("limits.sessionTtlMs", raw.sessionTtlMs, DEFAULT_LIMITS.sessionTtlMs),
     eventRetentionDays: reader.integer(
@@ -100,6 +115,11 @@ export function readLimits(reader: Reader, raw: Record<string, unknown>, hardCap
       raw.observerImageCacheBytes,
       DEFAULT_LIMITS.observerImageCacheBytes,
     ),
+    dagRunMaxBytes: reader.integer(
+      "limits.dagRunMaxBytes",
+      raw.dagRunMaxBytes,
+      DEFAULT_LIMITS.dagRunMaxBytes,
+    ),
     threadMessageMaxBytes: reader.integer(
       "limits.threadMessageMaxBytes",
       raw.threadMessageMaxBytes,
@@ -121,6 +141,32 @@ export function readLimits(reader: Reader, raw: Record<string, unknown>, hardCap
       raw.omoCommandStderrTailChars,
       DEFAULT_LIMITS.omoCommandStderrTailChars,
     ),
+    oidcProviderTimeoutMs: reader.integer(
+      "limits.oidcProviderTimeoutMs",
+      raw.oidcProviderTimeoutMs,
+      DEFAULT_LIMITS.oidcProviderTimeoutMs,
+      1,
+    ),
+    bridgeStderrTailChars: reader.integer(
+      "limits.bridgeStderrTailChars",
+      raw.bridgeStderrTailChars,
+      DEFAULT_LIMITS.bridgeStderrTailChars,
+      1,
+    ),
+    bridgeStopGraceMs: reader.integer(
+      "limits.bridgeStopGraceMs",
+      raw.bridgeStopGraceMs,
+      DEFAULT_LIMITS.bridgeStopGraceMs,
+      1,
+    ),
+    bridgeRestartBackoffInitialMs,
+    bridgeRestartBackoffFactor: reader.integer(
+      "limits.bridgeRestartBackoffFactor",
+      raw.bridgeRestartBackoffFactor,
+      DEFAULT_LIMITS.bridgeRestartBackoffFactor,
+      2,
+    ),
+    bridgeRestartBackoffMaxMs,
     schedulerMaxTickIntervalMs: reader.integer(
       "limits.schedulerMaxTickIntervalMs",
       raw.schedulerMaxTickIntervalMs,
@@ -143,6 +189,30 @@ export function readLimits(reader: Reader, raw: Record<string, unknown>, hardCap
       "limits.schedulePreviewMaxCount",
       raw.schedulePreviewMaxCount,
       DEFAULT_LIMITS.schedulePreviewMaxCount,
+      1,
+    ),
+    cliStartupTimeoutMs: reader.integer(
+      "limits.cliStartupTimeoutMs",
+      raw.cliStartupTimeoutMs,
+      DEFAULT_LIMITS.cliStartupTimeoutMs,
+      1,
+    ),
+    cliStartupPollIntervalMs: reader.integer(
+      "limits.cliStartupPollIntervalMs",
+      raw.cliStartupPollIntervalMs,
+      DEFAULT_LIMITS.cliStartupPollIntervalMs,
+      1,
+    ),
+    cliCommandTimeoutMs: reader.integer(
+      "limits.cliCommandTimeoutMs",
+      raw.cliCommandTimeoutMs,
+      DEFAULT_LIMITS.cliCommandTimeoutMs,
+      1,
+    ),
+    gitCommandTimeoutMs: reader.integer(
+      "limits.gitCommandTimeoutMs",
+      raw.gitCommandTimeoutMs,
+      DEFAULT_LIMITS.gitCommandTimeoutMs,
       1,
     ),
   }

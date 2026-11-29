@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { dirname, join } from "node:path"
+import { createOidcClient } from "../../src/auth/oidc"
+import type { PendingLogin } from "../../src/auth/login-state"
+import { validateConfig } from "../../src/config/validate"
 import { parseUlid } from "../../src/core/ids"
+import { FakeClock } from "../support/fakes"
 import {
   AuthHarness,
   CLIENT_ID,
@@ -50,6 +54,93 @@ async function roleAfterLogin(target: AuthHarness, sub: string, groups: readonly
 }
 
 describe("oidc login", () => {
+  test("provider discovery uses the configured OIDC timeout", async () => {
+    const provider = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Promise<Response>(() => {}),
+    })
+    try {
+      const config = validateConfig({
+        oidc: {
+          issuer: `http://127.0.0.1:${provider.port}`,
+          clientId: CLIENT_ID,
+          clientSecretFile: "/unused/client.secret",
+        },
+        limits: { oidcProviderTimeoutMs: 20 },
+      }, {
+        home: "/tmp/omo-daemonic-oidc-timeout",
+        homeDir: "/tmp",
+        omo: { bin: "/opt/omo/bin/omo", pluginRoot: "/opt/omo-ai/plugin" },
+      })
+      const oidcConfig = config.oidc
+      if (oidcConfig === undefined) throw new Error("OIDC config was not loaded")
+      const client = createOidcClient(oidcConfig, {
+        clientSecret: "test-secret",
+        redirectUri: "http://127.0.0.1/callback",
+        clock: new FakeClock(),
+        timeoutMs: config.limits.oidcProviderTimeoutMs,
+      })
+
+      await expect(client.discover()).rejects.toMatchObject({
+        code: "internal",
+        details: { reason: "TimeoutError" },
+      })
+    } finally {
+      await provider.stop(true)
+    }
+  })
+
+  test("authorization callback token exchange uses the configured OIDC timeout", async () => {
+    let issuer = ""
+    const provider = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request): Response | Promise<Response> => {
+        if (new URL(request.url).pathname === "/.well-known/openid-configuration") {
+          return Response.json({
+            issuer,
+            authorization_endpoint: `${issuer}/authorize`,
+            token_endpoint: `${issuer}/token`,
+          })
+        }
+        if (new URL(request.url).pathname === "/token") return new Promise<Response>(() => {})
+        return new Response(null, { status: 404 })
+      },
+    })
+    issuer = `http://127.0.0.1:${provider.port}`
+    try {
+      const config = validateConfig({
+        oidc: {
+          issuer,
+          clientId: CLIENT_ID,
+          clientSecretFile: "/unused/client.secret",
+        },
+        limits: { oidcProviderTimeoutMs: 20 },
+      }, {
+        home: "/tmp/omo-daemonic-oidc-callback-timeout",
+        homeDir: "/tmp",
+        omo: { bin: "/opt/omo/bin/omo", pluginRoot: "/opt/omo-ai/plugin" },
+      })
+      const oidcConfig = config.oidc
+      if (oidcConfig === undefined) throw new Error("OIDC config was not loaded")
+      const client = createOidcClient(oidcConfig, {
+        clientSecret: "test-secret",
+        redirectUri: "http://127.0.0.1/callback",
+        clock: new FakeClock(),
+        timeoutMs: config.limits.oidcProviderTimeoutMs,
+      })
+      const pending: PendingLogin = { state: "state", nonce: "nonce", verifier: "verifier" }
+
+      await expect(client.complete(
+        new URL(`http://127.0.0.1/callback?code=authorization-code&state=${pending.state}`),
+        pending,
+      )).rejects.toMatchObject({ name: "TimeoutError" })
+    } finally {
+      await provider.stop(true)
+    }
+  })
+
   test("a provisioned user is redirected through the provider and gets a session plus csrf from /me", async () => {
     const target = await harness()
     const alice = target.provision(idp.issuer, "alice")

@@ -1,6 +1,6 @@
 import type { AuthDeps } from "../auth"
 import type { HomeLayout } from "../config"
-import type { Fs, Gateway, Git } from "../core/ports"
+import type { Fs, GatewayFactory, Git } from "../core/ports"
 import type { EventLedger } from "../db/ledger"
 import type { EventFeed } from "./feed"
 import type { Idempotency } from "./idempotency"
@@ -18,7 +18,8 @@ import type { Services } from "./services"
 export interface FeatureContext extends AuthDeps {
   readonly home: HomeLayout
   readonly ledger: EventLedger
-  readonly gateway: Gateway
+  readonly gatewayFactory?: GatewayFactory
+  readonly env: Readonly<Record<string, string | undefined>>
   readonly fs: Fs
   readonly git: Git
   readonly services: Services

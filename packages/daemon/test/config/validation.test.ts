@@ -154,6 +154,12 @@ const CASES: readonly {
     message: "limits.observerImageCacheBytes",
   },
   {
+    name: "dagRunMaxBytes rejects zero",
+    jsonc: `{ "limits": { "dagRunMaxBytes": 0 } }`,
+    paths: ["limits.dagRunMaxBytes"],
+    message: "limits.dagRunMaxBytes",
+  },
+  {
     name: "thread message cap must stay positive",
     jsonc: `{ "limits": { "threadMessageMaxBytes": 0 } }`,
     paths: ["limits.threadMessageMaxBytes"],
@@ -181,6 +187,60 @@ const CASES: readonly {
     name: "omoCommandStderrTailChars rejects zero",
     jsonc: `{ "limits": { "omoCommandStderrTailChars": 0 } }`,
     paths: ["limits.omoCommandStderrTailChars"],
+    message: "must be an integer",
+  },
+  {
+    name: "cliStartupTimeoutMs rejects zero",
+    jsonc: `{ "limits": { "cliStartupTimeoutMs": 0 } }`,
+    paths: ["limits.cliStartupTimeoutMs"],
+    message: "must be an integer",
+  },
+  {
+    name: "cliStartupPollIntervalMs rejects zero",
+    jsonc: `{ "limits": { "cliStartupPollIntervalMs": 0 } }`,
+    paths: ["limits.cliStartupPollIntervalMs"],
+    message: "must be an integer",
+  },
+  {
+    name: "oidcProviderTimeoutMs rejects zero",
+    jsonc: `{ "limits": { "oidcProviderTimeoutMs": 0 } }`,
+    paths: ["limits.oidcProviderTimeoutMs"],
+    message: "must be an integer",
+  },
+  {
+    name: "bridge stderr tail rejects zero",
+    jsonc: `{ "limits": { "bridgeStderrTailChars": 0 } }`,
+    paths: ["limits.bridgeStderrTailChars"],
+    message: "must be an integer",
+  },
+  {
+    name: "bridge stop grace rejects zero",
+    jsonc: `{ "limits": { "bridgeStopGraceMs": 0 } }`,
+    paths: ["limits.bridgeStopGraceMs"],
+    message: "must be an integer",
+  },
+  {
+    name: "bridge restart backoff rejects a factor of one",
+    jsonc: `{ "limits": { "bridgeRestartBackoffFactor": 1 } }`,
+    paths: ["limits.bridgeRestartBackoffFactor"],
+    message: "must be an integer",
+  },
+  {
+    name: "bridge restart backoff maximum cannot be below its initial delay",
+    jsonc: `{ "limits": { "bridgeRestartBackoffInitialMs": 2000, "bridgeRestartBackoffMaxMs": 1000 } }`,
+    paths: ["limits.bridgeRestartBackoffMaxMs"],
+    message: "must be greater than or equal to limits.bridgeRestartBackoffInitialMs",
+  },
+  {
+    name: "cliCommandTimeoutMs rejects zero",
+    jsonc: `{ "limits": { "cliCommandTimeoutMs": 0 } }`,
+    paths: ["limits.cliCommandTimeoutMs"],
+    message: "must be an integer",
+  },
+  {
+    name: "gitCommandTimeoutMs rejects zero",
+    jsonc: `{ "limits": { "gitCommandTimeoutMs": 0 } }`,
+    paths: ["limits.gitCommandTimeoutMs"],
     message: "must be an integer",
   },
   {

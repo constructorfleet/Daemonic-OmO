@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { OAuth2Server } from "oauth2-mock-server"
+import { CLIENT_ID, MockIdp, type Identity } from "./mock-idp"
 import { errorResponse, AuthError } from "../../src/auth/http"
 import type { Auth } from "../../src/auth"
 import type { Config } from "../../src/config"
@@ -15,48 +15,13 @@ import { createRepositories } from "../../src/db/repos"
 import { register, type AuthRoute } from "../../src/features/auth"
 import { FakeClock, SeededRng } from "../support/fakes"
 
+export { CLIENT_ID, MockIdp } from "./mock-idp"
+export type { Identity } from "./mock-idp"
+
 export const BREAKGLASS_TOKEN = "b".repeat(64)
 export const SESSION_KEY = "5e".repeat(32)
 // oauth2-mock-server copies the form-encoded Basic username into `aud` without
 // decoding it (RFC 6749 2.3.1), so the test client id stays alphanumeric.
-export const CLIENT_ID = "omodaemonictest"
-
-export interface Identity {
-  readonly sub: string
-  readonly email?: string
-  readonly email_verified?: boolean
-  readonly name?: string
-  readonly groups?: readonly string[]
-  readonly nonce?: string
-}
-
-export class MockIdp {
-  identity: Identity = { sub: "johndoe" }
-
-  private constructor(readonly server: OAuth2Server) {}
-
-  static async start(): Promise<MockIdp> {
-    const server = new OAuth2Server()
-    await server.issuer.keys.generate("RS256")
-    await server.start(0, "127.0.0.1")
-    const idp = new MockIdp(server)
-    server.service.on("beforeTokenSigning", (token: { payload: Record<string, unknown> }) => {
-      Object.assign(token.payload, idp.identity)
-    })
-    return idp
-  }
-
-  get issuer(): string {
-    const url = this.server.issuer.url
-    if (url === undefined) throw new Error("mock issuer is not listening")
-    return url
-  }
-
-  async stop(): Promise<void> {
-    await this.server.stop()
-  }
-}
-
 export interface HarnessOptions {
   readonly users?: Record<string, unknown>
   readonly oidc?: Record<string, unknown>

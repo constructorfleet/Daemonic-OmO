@@ -5,7 +5,7 @@ import type { Env, OmoConfig } from "./types"
 export function resolveOmoDefaults(env: Env, homeDir: string): OmoConfig {
   return {
     bin: findOnPath(env.PATH ?? "", "omo") ?? "omo",
-    pluginRoot: findPluginRoot(env, homeDir) ?? "",
+    pluginRoot: findPluginRoot(homeDir) ?? "",
   }
 }
 
@@ -18,10 +18,8 @@ function findOnPath(pathValue: string, name: string): string | null {
   return null
 }
 
-function findPluginRoot(env: Env, homeDir: string): string | null {
-  const bunInstall = env.BUN_INSTALL?.trim() ?? ""
-  const root = bunInstall.length > 0 ? bunInstall : join(homeDir, ".bun")
-  const candidate = join(root, "install", "global", "node_modules", "omo-ai", "plugin")
+function findPluginRoot(homeDir: string): string | null {
+  const candidate = join(homeDir, ".bun", "install", "global", "node_modules", "omo-ai", "plugin")
   return isDirectory(candidate) ? candidate : null
 }
 

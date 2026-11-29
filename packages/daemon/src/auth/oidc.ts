@@ -7,10 +7,6 @@ import { AuthError } from "./http"
 import type { PendingLogin } from "./login-state"
 import type { IdentityClaims } from "./types"
 
-// A provider that never answers would otherwise hold the login request open;
-// no config key bounds it, so the fixed bound is generous.
-const PROVIDER_TIMEOUT_MS = 30_000
-
 const PROTOCOL_ERRORS = [
   oauth.AuthorizationResponseError,
   oauth.ResponseBodyError,
@@ -47,6 +43,7 @@ export interface OidcClientOptions {
   readonly clientSecret: string
   readonly redirectUri: string
   readonly clock: Clock
+  readonly timeoutMs: number
 }
 
 export function createOidcClient(config: OidcConfig, options: OidcClientOptions) {
@@ -55,7 +52,7 @@ export function createOidcClient(config: OidcConfig, options: OidcClientOptions)
   // the mock provider in tests); anything remote must be https.
   const transport = {
     [oauth.allowInsecureRequests]: issuer.protocol === "http:" && isLoopbackHostname(issuer.hostname),
-    signal: () => AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    signal: () => AbortSignal.timeout(options.timeoutMs),
   }
   let metadata: Promise<oauth.AuthorizationServer> | null = null
 
@@ -98,6 +95,10 @@ export function createOidcClient(config: OidcConfig, options: OidcClientOptions)
   }
 
   return {
+    async discover(): Promise<void> {
+      await server()
+    },
+
     async authorizationUrl(pending: PendingLogin): Promise<URL> {
       const as = await server()
       if (as.authorization_endpoint === undefined) {

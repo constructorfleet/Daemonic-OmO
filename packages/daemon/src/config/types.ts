@@ -1,4 +1,5 @@
 import type { MisfirePolicy, OverlapPolicy } from "../core/types"
+import { DEFAULT_DAG_RUN_MAX_BYTES } from "@omo-daemonic/store"
 
 export type Env = Readonly<Record<string, string | undefined>>
 
@@ -93,14 +94,25 @@ export interface LimitsConfig {
   readonly observerMaxOlderTurns: number
   readonly observerPageMaxTurns: number
   readonly observerImageCacheBytes: number
+  readonly dagRunMaxBytes: number
   readonly threadMessageMaxBytes: number
   readonly threadQueueTtlMs: number
   readonly omoCommandTimeoutMs: number
   readonly omoCommandStderrTailChars: number
+  readonly oidcProviderTimeoutMs: number
+  readonly bridgeStderrTailChars: number
+  readonly bridgeStopGraceMs: number
+  readonly bridgeRestartBackoffInitialMs: number
+  readonly bridgeRestartBackoffFactor: number
+  readonly bridgeRestartBackoffMaxMs: number
   readonly schedulerMaxTickIntervalMs: number
   readonly schedulerClockJumpMs: number
   readonly scheduleHorizonMs: number
   readonly schedulePreviewMaxCount: number
+  readonly cliStartupTimeoutMs: number
+  readonly cliStartupPollIntervalMs: number
+  readonly cliCommandTimeoutMs: number
+  readonly gitCommandTimeoutMs: number
 }
 
 export interface OmoConfig {
@@ -190,12 +202,23 @@ export const DEFAULT_LIMITS: LimitsConfig = {
   observerMaxOlderTurns: 5_000,
   observerPageMaxTurns: 500,
   observerImageCacheBytes: 67_108_864,
+  dagRunMaxBytes: DEFAULT_DAG_RUN_MAX_BYTES,
   threadMessageMaxBytes: 1_048_576,
   threadQueueTtlMs: 86_400_000,
   omoCommandTimeoutMs: 120_000,
   omoCommandStderrTailChars: 500,
+  oidcProviderTimeoutMs: 120_000,
+  bridgeStderrTailChars: 8_192,
+  bridgeStopGraceMs: 10_000,
+  bridgeRestartBackoffInitialMs: 500,
+  bridgeRestartBackoffFactor: 2,
+  bridgeRestartBackoffMaxMs: 30_000,
   schedulerMaxTickIntervalMs: 30_000,
   schedulerClockJumpMs: 5_000,
   scheduleHorizonMs: 157_680_000_000,
   schedulePreviewMaxCount: 1_000,
+  cliStartupTimeoutMs: 300_000,
+  cliStartupPollIntervalMs: 500,
+  cliCommandTimeoutMs: 120_000,
+  gitCommandTimeoutMs: 300_000,
 }

@@ -27,6 +27,7 @@ export async function createAuth(deps: AuthDeps): Promise<Auth> {
     clientSecret: await readClientSecret(oidcConfig.clientSecretFile),
     redirectUri: new URL(callbackPath, deps.config.publicUrl).href,
     clock: deps.clock,
+    timeoutMs: deps.config.limits.oidcProviderTimeoutMs,
   })
   const loginState = createLoginState(deps, callbackPath)
   return {
