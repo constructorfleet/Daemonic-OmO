@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "runId": "qa-dag-run-12",
+  "name": "Twelve node fixture",
+  "status": "failed",
+  "rootSessionId": "qa-root-session",
+  "nodes": [
+    { "id": "dag-node-1", "label": "Read inputs", "state": "completed", "route": { "kind": "category", "category": "quick" }, "dependsOn": [], "taskId": "qa-task-0" },
+    { "id": "dag-node-2", "label": "Parse manifest", "state": "completed", "route": { "kind": "category", "category": "quick" }, "dependsOn": [], "taskId": "qa-task-1" },
+    { "id": "dag-node-3", "label": "Inspect sources", "state": "completed", "route": { "kind": "category", "category": "quick" }, "dependsOn": [], "taskId": "qa-task-2" },
+    { "id": "dag-node-4", "label": "Read tests", "state": "completed", "route": { "kind": "category", "category": "quick" }, "dependsOn": [], "taskId": "qa-task-3" },
+    { "id": "dag-node-5", "label": "Build graph model", "state": "running", "route": { "kind": "category", "category": "deep-low" }, "dependsOn": ["dag-node-1"], "taskId": "qa-task-4" },
+    { "id": "dag-node-6", "label": "Check API shape", "state": "failed", "route": { "kind": "category", "category": "deep-low" }, "dependsOn": ["dag-node-2"], "taskId": "qa-task-5", "lastError": { "message": "Fixture failure" } },
+    { "id": "dag-node-7", "label": "Review layout", "state": "pending", "route": { "kind": "category", "category": "deep-low" }, "dependsOn": ["dag-node-3"], "taskId": "qa-task-6" },
+    { "id": "dag-node-8", "label": "Read activity", "state": "scheduled", "route": { "kind": "category", "category": "deep-low" }, "dependsOn": ["dag-node-4"], "taskId": "qa-task-7" },
+    { "id": "dag-node-9", "label": "Join graph data", "state": "blocked", "route": { "kind": "category", "category": "quick" }, "dependsOn": ["dag-node-5"], "taskId": "qa-task-8" },
+    { "id": "dag-node-10", "label": "Check failures", "state": "paused", "route": { "kind": "category", "category": "quick" }, "dependsOn": ["dag-node-6"], "taskId": "qa-task-9" },
+    { "id": "dag-node-11", "label": "Write docs", "state": "cancelled", "route": { "kind": "category", "category": "quick" }, "dependsOn": ["dag-node-7"], "taskId": "qa-task-10" },
+    { "id": "dag-node-12", "label": "Publish summary", "state": "skipped", "route": { "kind": "category", "category": "quick" }, "dependsOn": ["dag-node-8"], "taskId": "qa-task-11" }
+  ],
+  "edges": [
+    { "from": "dag-node-1", "to": "dag-node-5" },
+    { "from": "dag-node-2", "to": "dag-node-6" },
+    { "from": "dag-node-3", "to": "dag-node-7" },
+    { "from": "dag-node-4", "to": "dag-node-8" },
+    { "from": "dag-node-5", "to": "dag-node-9" },
+    { "from": "dag-node-6", "to": "dag-node-10" },
+    { "from": "dag-node-7", "to": "dag-node-11" },
+    { "from": "dag-node-8", "to": "dag-node-12" }
+  ],
+  "waves": [
+    { "index": 0, "nodeIds": ["dag-node-1", "dag-node-2", "dag-node-3", "dag-node-4"] },
+    { "index": 1, "nodeIds": ["dag-node-5", "dag-node-6", "dag-node-7", "dag-node-8"] },
+    { "index": 2, "nodeIds": ["dag-node-9", "dag-node-10", "dag-node-11", "dag-node-12"] }
+  ],
+  "criticalPath": ["dag-node-4", "dag-node-8", "dag-node-12"],
+  "bottlenecks": [],
+  "diagnostics": [{ "message": "One node failed in the fixture." }],
+  "amendHistory": [{ "generation": 2, "at": "2026-11-27T12:00:00.000Z", "summary": "Updated the join stage." }]
+}

@@ -1,0 +1,8 @@
+{
+  "key": "saved-graph",
+  "name": "Saved graph fixture",
+  "nodes": [
+    { "id": "saved-input", "label": "Read input", "prompt": "Read input", "category": "quick", "dependsOn": [] },
+    { "id": "saved-review", "label": "Review input", "prompt": "Review input", "category": "deep-low", "dependsOn": ["saved-input"] }
+  ]
+}
