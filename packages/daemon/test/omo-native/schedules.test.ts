@@ -26,6 +26,7 @@ describe("omo schedule routes", () => {
       schedules: [{
         id: "sch_aliceabc1234", state: "pending", dueAt: 2, everyMs: 60_000, fireCount: 3,
         promptPreview: "prompt for sch_aliceabc1234", sessionLink: expect.stringContaining("session:"),
+        projectId: null, sessionId: "session-sch_aliceabc1234",
       }],
       runners: { live: 0, total: 0 },
       willFire: false,

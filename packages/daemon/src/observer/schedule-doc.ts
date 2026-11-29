@@ -1,7 +1,6 @@
 import { statSync } from "node:fs"
 import { join } from "node:path"
-import { listOmoSchedules, type OmoScheduleSnapshot } from "@omo-daemonic/store"
-import { isMissing } from "./jsonl-cursor"
+import { isMissing, listOmoSchedules, type OmoScheduleSnapshot } from "@omo-daemonic/store"
 import type { DocChange } from "./transcript-doc"
 
 const SCHEDULE_DIRS = ["pending", "firing", "failed", "cancelled", "runners"] as const

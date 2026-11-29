@@ -7,6 +7,32 @@ import { cleanOmoNative, projectFor, writeJson } from "./support"
 afterEach(cleanOmoNative)
 
 describe("DAG API routes", () => {
+  test("run listing applies the configured byte ceiling", async () => {
+    const target = await server({ config: { limits: { dagRunMaxBytes: 128 } } })
+    const alice = await member(target, "dag-limit-alice")
+    const project = await projectFor(target, alice, "dag-limit-project")
+    await mkdir(join(project.stateDir, "dag", "runs"), { recursive: true })
+    await writeJson(join(project.stateDir, "dag", "runs", "large.json"), {
+      runId: "dag_large",
+      rootSessionId: "main-1",
+      name: "x".repeat(256),
+      nodes: [],
+      waves: [],
+    })
+
+    const response = await fetch(`${target.url}/api/v1/projects/${project.id}/dag-runs`, {
+      headers: memberHeaders(target, alice),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      runs: [],
+      invalidRuns: 1,
+      unsupportedSchemaRuns: 0,
+      unreadableRuns: 1,
+    })
+  })
+
   test("run listing rejects unsupported schemas and pages the owned journal", async () => {
     const target = await server()
     const alice = await member(target, "dag-alice")
@@ -19,6 +45,7 @@ describe("DAG API routes", () => {
       join(project.stateDir, "dag", "runs", "dag_fixture.json"),
     )
     await writeJson(join(project.stateDir, "dag", "runs", "run_unsupported.json"), { schemaVersion: 99 })
+    await writeFile(join(project.stateDir, "dag", "runs", "run_malformed.json"), "{")
     const eventsDir = join(project.stateDir, "dag", "events")
     await mkdir(eventsDir, { recursive: true })
     await writeFile(join(eventsDir, "dag_fixture.jsonl"), [1, 2, 3, 4].map((seq) => JSON.stringify({
@@ -45,7 +72,9 @@ describe("DAG API routes", () => {
     expect(listed.status).toBe(200)
     expect(await listed.json()).toMatchObject({
       runs: [{ runId: "dag_fixture", docId: `dag:${project.id}:dag_fixture` }],
-      invalidRuns: 1,
+      invalidRuns: 2,
+      unsupportedSchemaRuns: 1,
+      unreadableRuns: 1,
     })
     expect(page.status).toBe(200)
     expect(await page.json()).toMatchObject({ events: [{ seq: 3 }, { seq: 4 }], hasMore: true, nextBeforeSeq: 3 })

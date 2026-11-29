@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto"
 import { realpathSync } from "node:fs"
 import { basename, resolve } from "node:path"
-import { discoverProjects, resolveTaskStateDir } from "@omo-daemonic/store"
+import { discoverProjects, isMissing, resolveTaskStateDir } from "@omo-daemonic/store"
 import type { Repositories } from "../auth/types"
 import { parseUlid } from "../core/ids"
 import type { Project, User } from "../core/types"
-import { isMissing } from "./jsonl-cursor"
 
 export interface ProjectView {
   /** The registered project's id, or `disc-<hash>` for a cwd found only in session headers. */

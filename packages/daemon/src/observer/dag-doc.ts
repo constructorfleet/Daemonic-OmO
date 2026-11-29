@@ -1,7 +1,12 @@
-import { readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
-import { decodeDagRunRecord, readDagEvents, type DagRunRecordV1 } from "@omo-daemonic/store"
-import { isMissing } from "./jsonl-cursor"
+import {
+  DEFAULT_DAG_RUN_MAX_BYTES,
+  decodeDagRunRecord,
+  fileSignature,
+  readDagEvents,
+  readJsonRecord,
+  type DagRunRecordV1,
+} from "@omo-daemonic/store"
 import type { DocChange, TranscriptDoc, TranscriptSnapshot } from "./transcript-doc"
 
 const TERMINAL_RUN_STATES: ReadonlySet<string> = new Set(["completed", "failed", "cancelled"])
@@ -30,14 +35,11 @@ export interface DagSnapshot {
   readonly unknownEvents: number
 }
 
-function signature(path: string): string {
-  try {
-    const info = statSync(path)
-    return `${info.ino}:${info.size}:${info.mtimeMs}`
-  } catch (error) {
-    if (isMissing(error)) return "missing"
-    throw error
-  }
+export interface DagDocOptions {
+  readonly stateDir: string
+  readonly runId: string
+  readonly maxRunBytes?: number
+  readonly taskDoc: (taskId: string) => TranscriptDoc
 }
 
 function seqOf(event: DagEvent): number {
@@ -60,6 +62,7 @@ function activityOf(nodeId: string, taskId: string, snapshot: TranscriptSnapshot
 export class DagDoc {
   readonly #tasks = new Map<string, TranscriptDoc>()
   readonly #activity = new Map<string, NodeActivity>()
+  readonly #maxRunBytes: number
   #runSignature = ""
   #eventsSignature = ""
   #run: DagRunRecordV1 | null = null
@@ -68,7 +71,9 @@ export class DagDoc {
   #unknownEvents = 0
   #started = false
 
-  constructor(readonly stateDir: string, readonly runId: string, readonly taskDoc: (taskId: string) => TranscriptDoc) {}
+  constructor(readonly options: DagDocOptions) {
+    this.#maxRunBytes = options.maxRunBytes ?? DEFAULT_DAG_RUN_MAX_BYTES
+  }
 
   get active(): boolean {
     return this.#run !== null && !TERMINAL_RUN_STATES.has(this.#run.status)
@@ -76,8 +81,8 @@ export class DagDoc {
 
   poll(): DocChange<DagOp> | null {
     const ops: DagOp[] = []
-    const runPath = join(this.stateDir, "dag", "runs", `${this.runId}.json`)
-    const runSignature = signature(runPath)
+    const runPath = join(this.options.stateDir, "dag", "runs", `${this.options.runId}.json`)
+    const runSignature = fileSignature(runPath)
     if (runSignature !== this.#runSignature) {
       const run = runSignature === "missing" ? null : this.#readRun(runPath)
       if (run !== undefined) {
@@ -86,10 +91,10 @@ export class DagDoc {
         this.#run = run
       }
     }
-    const eventsSignature = signature(join(this.stateDir, "dag", "events", `${this.runId}.jsonl`))
+    const eventsSignature = fileSignature(join(this.options.stateDir, "dag", "events", `${this.options.runId}.jsonl`))
     if (eventsSignature !== this.#eventsSignature) {
       this.#eventsSignature = eventsSignature
-      const read = readDagEvents(this.stateDir, this.runId)
+      const read = readDagEvents(this.options.stateDir, this.options.runId)
       const lastSeq = this.#events.reduce((max, event) => Math.max(max, seqOf(event)), 0)
       const rewound = read.events.length > 0 && Math.max(...read.events.map(seqOf)) < lastSeq
       const added = rewound ? read.events : read.events.filter((event) => seqOf(event) > lastSeq)
@@ -124,14 +129,16 @@ export class DagDoc {
 
   /** The decoded record, null when it does not decode, undefined while the file is mid-write (retried next poll). */
   #readRun(path: string): DagRunRecordV1 | null | undefined {
-    let value: unknown
-    try {
-      value = JSON.parse(readFileSync(path, "utf8"))
-    } catch (error) {
-      if (error instanceof SyntaxError || isMissing(error)) return undefined
-      throw error
+    const record = readJsonRecord(path, this.#maxRunBytes)
+    switch (record.kind) {
+      case "missing":
+      case "malformed":
+        return undefined
+      case "oversized":
+        return null
+      case "value":
+        return decodeDagRunRecord(record.value) ?? null
     }
-    return decodeDagRunRecord(value) ?? null
   }
 
   /** Node id to attached task id: the run record's `taskId`, overridden by later `dag.node.task-attached` events. */
@@ -149,7 +156,7 @@ export class DagDoc {
   #taskSnapshot(taskId: string): TranscriptSnapshot {
     let doc = this.#tasks.get(taskId)
     if (doc === undefined) {
-      doc = this.taskDoc(taskId)
+      doc = this.options.taskDoc(taskId)
       this.#tasks.set(taskId, doc)
     }
     doc.poll()

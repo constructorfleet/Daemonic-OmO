@@ -2,16 +2,16 @@ import { join } from "node:path"
 import {
   decodeDagRunRecord,
   decodeTaskRecord,
+  DEFAULT_DAG_RUN_MAX_BYTES,
   projectTaskTree,
+  RecordDirectory,
   type DagRunRecordV1,
   type TaskRecord,
   type TaskTreeItem,
 } from "@omo-daemonic/store"
-import { RecordDir } from "./record-dir"
 import type { DocChange } from "./transcript-doc"
 
 const MAX_TASK_BYTES = 256 * 1024
-const MAX_RUN_BYTES = 512 * 1024
 
 export type TaskTreeOp =
   | { readonly op: "task.upsert"; readonly index: number; readonly item: TaskTreeItem }
@@ -23,8 +23,8 @@ export interface TaskTreeSnapshot {
 }
 
 interface StoreDirs {
-  readonly tasks: RecordDir<TaskRecord>
-  readonly runs: RecordDir<DagRunRecordV1>
+  readonly tasks: RecordDirectory<TaskRecord>
+  readonly runs: RecordDirectory<DagRunRecordV1>
 }
 
 /**
@@ -39,7 +39,7 @@ export class TaskTreeDoc {
   #items: readonly TaskTreeItem[] = []
   #invalid = 0
 
-  constructor(readonly stateDirs: () => readonly string[]) {}
+  constructor(readonly stateDirs: () => readonly string[], readonly maxRunBytes = DEFAULT_DAG_RUN_MAX_BYTES) {}
 
   poll(): DocChange<TaskTreeOp> | null {
     const previous = this.#items
@@ -74,8 +74,8 @@ export class TaskTreeDoc {
     const existing = this.#stores.get(dir)
     if (existing !== undefined) return existing
     const created: StoreDirs = {
-      tasks: new RecordDir(join(dir, "tasks"), decodeTaskRecord, MAX_TASK_BYTES),
-      runs: new RecordDir(join(dir, "dag", "runs"), decodeDagRunRecord, MAX_RUN_BYTES),
+      tasks: new RecordDirectory(join(dir, "tasks"), decodeTaskRecord, MAX_TASK_BYTES),
+      runs: new RecordDirectory(join(dir, "dag", "runs"), decodeDagRunRecord, this.maxRunBytes),
     }
     this.#stores.set(dir, created)
     return created

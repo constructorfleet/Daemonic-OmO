@@ -11,12 +11,17 @@ afterEach(cleanTemps)
 
 function dagDoc(stateDir: string): DagDoc {
   const images = imageCache()
-  const doc = new DagDoc(stateDir, "dag_fixture", (taskId) => {
-    const eventLog = taskEventLog(stateDir, taskId)
-    return new TranscriptDoc(
-      { files: () => childSessionFiles(stateDir, taskId), ...(eventLog === undefined ? {} : { eventLog }) },
-      transcriptOptions(4 * MIB, images),
-    )
+  const doc = new DagDoc({
+    stateDir,
+    runId: "dag_fixture",
+    maxRunBytes: 512 * 1024,
+    taskDoc: (taskId) => {
+      const eventLog = taskEventLog(stateDir, taskId)
+      return new TranscriptDoc(
+        { files: () => childSessionFiles(stateDir, taskId), ...(eventLog === undefined ? {} : { eventLog }) },
+        transcriptOptions(4 * MIB, images),
+      )
+    },
   })
   doc.poll()
   return doc

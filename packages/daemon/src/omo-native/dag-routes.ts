@@ -18,12 +18,14 @@ export function dagRoutes(ctx: FeatureContext): readonly Route[] {
       handle: ({ principal, params }) => {
         const projectId = params.id ?? ""
         const view = visibleProject(ctx, principal.user, projectId)
-        const snapshots = view.stateDirs.map((stateDir) => loadDagRuns(stateDir))
+        const snapshots = view.stateDirs.map((stateDir) => loadDagRuns(stateDir, ctx.config.limits.dagRunMaxBytes))
         const runs = snapshots.flatMap((snapshot) => snapshot.runs)
           .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
         return json({
           runs: runs.map((run) => ({ ...run, docId: `dag:${projectId}:${run.runId}` })),
           invalidRuns: snapshots.reduce((total, snapshot) => total + snapshot.invalidRuns, 0),
+          unsupportedSchemaRuns: snapshots.reduce((total, snapshot) => total + snapshot.unsupportedSchemaRuns, 0),
+          unreadableRuns: snapshots.reduce((total, snapshot) => total + snapshot.unreadableRuns, 0),
         })
       },
     }),
@@ -35,7 +37,7 @@ export function dagRoutes(ctx: FeatureContext): readonly Route[] {
         const runId = params.runId ?? ""
         const view = visibleProject(ctx, principal.user, projectId)
         const stateDir = view.stateDirs.find((candidate) =>
-          loadDagRuns(candidate).runs.some((run) => run.runId === runId))
+          loadDagRuns(candidate, ctx.config.limits.dagRunMaxBytes).runs.some((run) => run.runId === runId))
         if (stateDir === undefined) throw new ApiError("not_found", "DAG run not found")
         const snapshot = readDagEvents(stateDir, runId)
         const max = ctx.config.limits.observerPageMaxTurns

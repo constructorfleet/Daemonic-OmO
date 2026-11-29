@@ -3,12 +3,12 @@ import {
   parseSessionTurns,
   parseTodoReport,
   summarizeTurn,
+  type JsonlLine,
   type TodoState,
   type TranscriptToolResult,
   type TranscriptTurn,
 } from "@omo-daemonic/store"
 import type { ImageCache } from "./images"
-import type { JsonlLine } from "./jsonl-cursor"
 
 const FORMAT = { toolDetail: true, thinkingPreview: true } as const
 /** parseSessionTurns drops a toolResult with no turn before it, so a lone result line is parsed behind this empty assistant entry. */

@@ -113,6 +113,27 @@ describe("observer document routes", () => {
     expect(foreign).toEqual([404, 404, 404])
   })
 
+  test("DAG document reads respect the configured run byte limit", async () => {
+    const { target, alice, projectId } = await setup({ limits: { dagRunMaxBytes: 1 } })
+
+    const response = await get(target, alice, docPath(`dag:${projectId}:dag_fixture`))
+    const snapshot = field(await body(response), "snapshot")
+
+    expect(response.status).toBe(200)
+    expect(field(snapshot, "run")).toBeNull()
+  })
+
+  test("project task trees respect the configured DAG run byte limit", async () => {
+    const { target, alice, projectId } = await setup({ limits: { dagRunMaxBytes: 1 } })
+
+    const response = await get(target, alice, docPath(`project:${projectId}:tasks`))
+    const items = field(field(await body(response), "snapshot"), "items")
+    const runItems = Array.isArray(items) ? items.filter((item) => field(item, "kind") === "run") : null
+
+    expect(response.status).toBe(200)
+    expect(runItems).toEqual([])
+  })
+
   test("an idle document is evicted after five minutes and reopens in a new epoch", async () => {
     const { target, alice, sessionDoc } = await setup()
     const epochOf = async (): Promise<unknown> => field(await body(await get(target, alice, docPath(sessionDoc))), "epoch")

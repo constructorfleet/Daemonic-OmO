@@ -34,6 +34,8 @@ export function scheduleRoutes(ctx: FeatureContext): readonly Route[] {
             fireCount: job.fireCount,
             promptPreview: job.prompt.split(/\r?\n/, 1)[0],
             sessionLink: sessionDocId(principal.user.agentDir, job.sessionId),
+            projectId: ctx.repos.projects.listByUser(principal.user.id).find((project) => project.cwd === job.cwd)?.id ?? null,
+            sessionId: job.sessionId,
             cancelled: job.cancelled,
           })),
           runners: { live, total },

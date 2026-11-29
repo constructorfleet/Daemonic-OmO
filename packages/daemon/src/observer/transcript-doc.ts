@@ -1,8 +1,16 @@
 import { basename } from "node:path"
-import { formatTurnBody, parseEventErrors, parseEventTranscript, parseSessionTurns, type TodoState } from "@omo-daemonic/store"
+import {
+  formatTurnBody,
+  JsonlCursor,
+  parseEventErrors,
+  parseEventTranscript,
+  parseSessionTurns,
+  readLines,
+  type JsonlCursorRead,
+  type TodoState,
+} from "@omo-daemonic/store"
 import type { LimitsConfig } from "../config/types"
 import type { ImageCache, StoredImage } from "./images"
-import { JsonlCursor, readLines, type CursorRead } from "./jsonl-cursor"
 import { TurnLog, type ImageRef, type ResultSummary, type TurnSummary } from "./turn-log"
 
 export type DocResetReason = "rotated" | "truncated" | "missing" | "window"
@@ -212,7 +220,7 @@ export class TranscriptDoc {
     this.#todo = JSON.stringify(this.#log.todo ?? null)
   }
 
-  #applySession(file: FileState, read: CursorRead, ops: TranscriptOp[]): void {
+  #applySession(file: FileState, read: JsonlCursorRead, ops: TranscriptOp[]): void {
     if (read.gone) return
     if (read.bootstrap) {
       file.started = true
@@ -228,7 +236,7 @@ export class TranscriptDoc {
     }
   }
 
-  #applyEvents(read: CursorRead, ops: TranscriptOp[]): void {
+  #applyEvents(read: JsonlCursorRead, ops: TranscriptOp[]): void {
     const added: string[] = []
     for (const line of read.lines) {
       added.push(...parseEventTranscript(line.text))

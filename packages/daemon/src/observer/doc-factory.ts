@@ -97,7 +97,7 @@ export function openDoc(deps: DocFactoryDeps, user: User, docId: string): Opened
       const view = name === "tasks" ? projectView(deps.repos, user, scope) : undefined
       if (view === undefined) return null
       const stateDirs = view.registered ? () => projectView(deps.repos, user, scope)?.stateDirs ?? [] : () => view.stateDirs
-      const doc = new TaskTreeDoc(stateDirs)
+      const doc = new TaskTreeDoc(stateDirs, deps.config.limits.dagRunMaxBytes)
       const hash = agentDirHash(user.agentDir)
       return { stream: { poll: () => doc.poll(), snapshot: () => ({ ...doc.snapshot(), agentDirHash: hash }) }, active: runningInProject }
     }
@@ -105,7 +105,12 @@ export function openDoc(deps: DocFactoryDeps, user: User, docId: string): Opened
       const view = isSafeId(name) ? projectView(deps.repos, user, scope) : undefined
       const stateDir = view?.stateDirs.find((dir) => existsSync(join(dir, "dag", "runs", `${name}.json`)))
       if (view === undefined || stateDir === undefined) return null
-      const doc = new DagDoc(stateDir, name, (taskId) => taskTranscript(deps, user, taskStore(view.stateDirs, taskId) ?? stateDir, taskId))
+      const doc = new DagDoc({
+        stateDir,
+        runId: name,
+        maxRunBytes: deps.config.limits.dagRunMaxBytes,
+        taskDoc: (taskId) => taskTranscript(deps, user, taskStore(view.stateDirs, taskId) ?? stateDir, taskId),
+      })
       return { stream: doc, active: () => doc.active }
     }
     case "schedules": {
