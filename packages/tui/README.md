@@ -1,25 +1,28 @@
-# OmO Agent Viewer
+# omo-agents
 
-A small, read-only terminal companion for browsing OmO Native delegated tasks and following their transcripts.
-
-This is a separate project from `oh-my-openagent`. Its code, dependencies, Git history, and build output live outside the upstream checkout, so replacing or upgrading that checkout cannot overwrite the viewer. It reads the task store on disk and does not patch or import upstream code.
+The read-only terminal viewer for OmO Native sessions is maintained in
+`packages/tui` in this monorepo. It shares the on-disk reader in
+`packages/store`, keeps its imported Git history, and does not write omo-owned
+stores. The former standalone viewer checkout is frozen.
 
 ## Requirements
 
-- Bun 1.3.14 or newer
+- Bun 1.4.4 through the repository's `scripts/bun` wrapper
 - OmO Native with task records enabled
 
-## Run
+## Build and run
 
-From this directory:
+From the repository root:
 
 ```sh
-bun install
-bun run build
-bun run start
+./scripts/bun run --cwd packages/tui build
+./scripts/bun run --cwd packages/tui start
 ```
 
-To install the `omo-agents` command globally, run `bun add --global .` from this directory. Then run it inside an OmO project; the default project is the current directory. (`bun link --global` only registers this package so projects can link it as a dependency.)
+The `omo-agents` executable is built from `packages/tui`. To update the global
+command from this monorepo, build the package and install
+`./packages/tui/dist` with the private Bun runtime. Do not install from the
+frozen standalone viewer checkout.
 
 ```sh
 omo-agents --project ~/src/my-project
