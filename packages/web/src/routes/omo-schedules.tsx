@@ -29,7 +29,6 @@ function manualCommand(error: unknown): string | null {
 
 function OmoScheduleRow({ schedule, primary, onCancel }: { readonly schedule: OmoSchedule; readonly primary: boolean; readonly onCancel: (schedule: OmoSchedule) => void }) {
   const [error, setError] = useState<unknown>(null)
-  const [status, setStatus] = useState<string | null>(null)
   const [copyStatus, setCopyStatus] = useState<string | null>(null)
   const command = manualCommand(error)
   const transcriptHref = schedule.projectId === null
@@ -38,10 +37,8 @@ function OmoScheduleRow({ schedule, primary, onCancel }: { readonly schedule: Om
 
   async function cancel(): Promise<void> {
     setError(null)
-    setStatus(null)
     try {
       await api.automation.cancelOmoSchedule(schedule.id)
-      setStatus("Schedule cancelled")
       onCancel(schedule)
     } catch (cause) {
       setError(cause)
@@ -96,7 +93,6 @@ function OmoScheduleRow({ schedule, primary, onCancel }: { readonly schedule: Om
           )}
         </div>
       )}
-      {status !== null && <p className="m-0 text-sm text-success" role="status">{status}</p>}
     </article>
   )
 }
@@ -108,8 +104,11 @@ function OmoSchedulesPage() {
     queryFn: () => api.automation.listOmoSchedules(),
   })
   const primaryScheduleId = schedulesQuery.data?.schedules.find((schedule) => !schedule.cancelled)?.id
+  // omo drops a cancelled job from its listing, so the confirmation lives above the list, not in the row.
+  const [notice, setNotice] = useState<string | null>(null)
 
   function canceled(schedule: OmoSchedule): void {
+    setNotice(`Cancelled schedule: ${schedule.promptPreview}`)
     queryClient.setQueryData<OmoSchedules>(["omo-schedules"], (current) => current === undefined ? current : ({
       ...current,
       schedules: current.schedules.map((item) => item.id === schedule.id ? { ...item, cancelled: true } : item),
@@ -119,6 +118,7 @@ function OmoSchedulesPage() {
 
   return (
     <section className="mt-8 grid gap-6" aria-label="OmO schedules">
+      {notice !== null && <p className="m-0 text-sm text-success" role="status" data-testid="omo-schedule-notice">{notice}</p>}
       {schedulesQuery.isPending && <p className="text-sm text-muted" role="status">Loading OmO schedules…</p>}
       {schedulesQuery.error !== null && <p className="max-w-prose text-sm text-error" role="alert">{errorMessage(schedulesQuery.error)}</p>}
       {schedulesQuery.data !== undefined && (
