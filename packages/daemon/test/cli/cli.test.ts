@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Database } from "bun:sqlite"
 import { runDoctor, renderLaunchAgentPlist } from "../../src/cli/main"
+import { launchdProbe } from "../../src/doctor"
 import { waitForReady } from "../../src/cli/readiness"
 import { FakeClock } from "../support/fakes"
 
@@ -72,6 +73,15 @@ describe("daemon CLI", () => {
       { name: "sdk.load", ok: false, detail: "plugin root not found" },
       { name: "launchd.loaded", ok: true, detail: "loaded" },
     ])
+  })
+
+  test("the launchd probe passes as not applicable off macOS, where the container runtime supervises serve", async () => {
+    const report = await runDoctor([launchdProbe("linux", 1_000)])
+
+    expect(report).toEqual({
+      ok: true,
+      probes: [{ name: "launchd.loaded", ok: true, detail: "not applicable on linux; the service manager supervises serve" }],
+    })
   })
 
   test("startup readiness uses its configured poll interval and timeout", async () => {

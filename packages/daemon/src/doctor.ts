@@ -38,6 +38,20 @@ function commandProbe(name: string, action: () => Promise<{ readonly ok: boolean
   return { name, run: action }
 }
 
+/**
+ * launchd supervises the daemon only on macOS. Elsewhere (the Docker image) the container runtime restarts
+ * `serve`, so the probe reports itself as not applicable instead of failing on a missing `launchctl`.
+ */
+export function launchdProbe(platform: NodeJS.Platform, timeoutMs: number): DoctorProbe {
+  return commandProbe("launchd.loaded", async () => {
+    if (platform !== "darwin") return { ok: true, detail: `not applicable on ${platform}; the service manager supervises serve` }
+    const userId = process.getuid?.()
+    if (userId === undefined) return { ok: false, detail: "launchd requires a process user id" }
+    const result = await external(["launchctl", "print", `gui/${userId}/dev.omo-daemonic.daemon`], timeoutMs)
+    return { ok: result.code === 0, detail: result.code === 0 ? "loaded" : result.stderr.trim() || `launchctl exited ${result.code}` }
+  })
+}
+
 export async function runDoctor(probes: readonly DoctorProbe[]): Promise<DoctorReport> {
   const checks = await Promise.all(probes.map(async ({ name, run }): Promise<DoctorCheck> => {
     try {
@@ -95,15 +109,7 @@ export async function inspectDaemon(deps: DoctorDependencies): Promise<DoctorRep
       await client.discover()
       return { ok: true, detail: `discovery succeeded for ${config.issuer}` }
     }),
-    commandProbe("launchd.loaded", async () => {
-      const userId = process.getuid?.()
-      if (userId === undefined) return { ok: false, detail: "launchd requires a process user id" }
-      const result = await external(
-        ["launchctl", "print", `gui/${userId}/dev.omo-daemonic.daemon`],
-        loaded.config.limits.cliCommandTimeoutMs,
-      )
-      return { ok: result.code === 0, detail: result.code === 0 ? "loaded" : result.stderr.trim() || `launchctl exited ${result.code}` }
-    }),
+    launchdProbe(process.platform, loaded.config.limits.cliCommandTimeoutMs),
   ]
   const clients = gateways.map((gateway, index) => {
     const agentDir = dirs[index] ?? loaded.config.users.bootstrapAdmin.agentDir
