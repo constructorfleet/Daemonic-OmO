@@ -58,6 +58,29 @@ test("graph renders 300 tasks within the performance budget", async ({ browser }
   }
 })
 
+test("a graph small enough to need no view guidance still paints its nodes", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  try {
+    const page = await context.newPage()
+    const project = await seedGraphTasks({ page, server, count: 1 })
+    await page.goto(`${server.url}/graph`)
+    await page.getByLabel("Project").selectOption(project.id)
+    const nodes = page.locator('[data-testid="graph-node"]')
+    await expect(nodes).toHaveCount(2)
+    await expect(page.getByTestId("graph-view-guidance")).toHaveCount(0)
+    const frame = await page.getByTestId("graph-canvas").locator(".react-flow").boundingBox()
+    if (frame === null) throw new TypeError("graph flow viewport has no layout box")
+    expect(frame.height).toBeGreaterThan(0)
+    for (const node of await nodes.all()) {
+      const box = await node.boundingBox()
+      if (box === null) throw new TypeError("graph node has no layout box")
+      expect(box.y >= frame.y && box.y + box.height <= frame.y + frame.height).toBe(true)
+    }
+  } finally {
+    await context.close()
+  }
+})
+
 test("graph supports transcript navigation and complete DAG records", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   try {

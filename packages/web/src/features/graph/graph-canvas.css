@@ -21,7 +21,9 @@
   font-size: var(--font-size-caption);
 }
 
+/* Always the flexible row: without the guidance line the flow would auto-place into the auto row and collapse. */
 .graph-canvas > .react-flow {
+  grid-row: 2;
   min-block-size: 0;
   block-size: 100%;
 }
