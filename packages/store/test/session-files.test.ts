@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { readRootDocument, readSessionHeader } from "../src/index"
+import { findChildSessionFiles, readRootDocument, readSessionHeader } from "../src/index"
 
 const roots: string[] = []
 
@@ -57,4 +57,18 @@ describe("readRootDocument", () => {
 
     expect(readSessionHeader(path)).toEqual({ id: "session-1", cwd: "/Users/x/a-b", version: 3 })
   })
+})
+
+test("findChildSessionFiles keeps the first and last files when there are more than two", () => {
+  const stateDir = mkdtempSync(join(tmpdir(), "omo-store-"))
+  roots.push(stateDir)
+  const sessionDir = join(stateDir, "children", "task-1", "sessions", "task-1")
+  mkdirSync(sessionDir, { recursive: true })
+  const files = ["001.jsonl", "002.jsonl", "003.jsonl"]
+  for (const file of files) writeFileSync(join(sessionDir, file), "")
+
+  expect(findChildSessionFiles(stateDir, "task-1")).toEqual([
+    join(sessionDir, "001.jsonl"),
+    join(sessionDir, "003.jsonl"),
+  ])
 })

@@ -1,5 +1,8 @@
 import { closeSync, openSync, readdirSync, readSync, statSync, type Dirent } from "node:fs"
 import { join } from "node:path"
+import { isMissing } from "./json-files.js"
+
+const SAFE_SESSION_ID = /^[A-Za-z0-9_-]+$/
 
 export interface SessionHeader {
   readonly id: string
@@ -8,6 +11,7 @@ export interface SessionHeader {
 }
 
 export function findRootSessionFile(agentDir: string, sessionId: string): string | undefined {
+  if (!SAFE_SESSION_ID.test(sessionId)) return undefined
   const sessionsDir = join(agentDir, "sessions")
   let directories: Dirent[]
   try {
@@ -37,6 +41,20 @@ export function findRootSessionFile(agentDir: string, sessionId: string): string
   }
 }
 
+export function findChildSessionFiles(stateDir: string, taskId: string): readonly string[] {
+  if (!SAFE_SESSION_ID.test(taskId)) return []
+  const sessionDir = join(stateDir, "children", taskId, "sessions", taskId)
+  let names: string[]
+  try {
+    names = readdirSync(sessionDir).filter((name) => name.endsWith(".jsonl")).sort()
+  } catch (error) {
+    if (isMissing(error)) return []
+    throw error
+  }
+  const chosen = names.length > 2 ? [names[0], names.at(-1)] : names
+  return chosen.flatMap((name) => name === undefined ? [] : [join(sessionDir, name)])
+}
+
 export function readSessionHeader(path: string): SessionHeader | undefined {
   const descriptor = openSync(path, "r")
   try {
@@ -62,8 +80,4 @@ export function readSessionHeader(path: string): SessionHeader | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")
 }

@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { discoverProjects } from "../src/project-discovery.js"
+import { JsonlCursor, readLines } from "../src/jsonl-cursor.js"
 import { FileCursor } from "../src/tail-reader.js"
 
 const roots: string[] = []
@@ -31,6 +32,21 @@ describe("discoverProjects", () => {
     utimesSync(newer, new Date("2026-11-25T09:00:00Z"), new Date("2026-11-25T09:00:00Z"))
 
     expect(discoverProjects(agent)).toMatchObject([{ cwd, latestSessionId: "session-new", stateDir: expect.any(String) }])
+  })
+
+  test("#given a session with sub-millisecond mtime #when discovered #then latestSessionAt is an integer millisecond", () => {
+    const agent = temp()
+    const cwd = "/tmp/fractional-session-time"
+    const sessions = join(agent, "sessions", "project")
+    mkdirSync(sessions, { recursive: true })
+    const path = join(sessions, "123_session-fractional.jsonl")
+    writeFileSync(path, `${JSON.stringify({ type: "session", id: "session-fractional", cwd, version: 3 })}\n`)
+    const modifiedAt = new Date("2026-11-25T09:00:00Z").getTime() / 1000 + 0.000456
+    utimesSync(path, modifiedAt, modifiedAt)
+
+    const [project] = discoverProjects(agent)
+
+    expect(project?.latestSessionAt).toBe(Math.floor(modifiedAt * 1000))
   })
 })
 
@@ -104,5 +120,27 @@ describe("FileCursor", () => {
     const cursor = new FileCursor(path, { bootstrapBytes: 4 * 1024 * 1024 })
 
     expect(cursor.read().lines).toEqual([row.slice(0, -1), row.slice(0, -1), row.slice(0, -1), row.slice(0, -1)])
+  })
+})
+
+describe("JsonlCursor", () => {
+  test("#given multibyte JSONL entries #when bootstrapped and appended #then byte ranges address complete lines", () => {
+    const path = join(temp(), "ranged.jsonl")
+    const first = `${JSON.stringify({ text: "é" })}\n`
+    writeFileSync(path, first)
+    const cursor = new JsonlCursor(path, 1024)
+
+    const initial = cursor.read()
+    const second = `${JSON.stringify({ text: "雪" })}\n`
+    appendFileSync(path, second)
+    const appended = cursor.read()
+
+    expect(initial.lines).toEqual([{ text: first.slice(0, -1), start: 0, end: Buffer.byteLength(first) }])
+    expect(appended.lines).toEqual([{
+      text: second.slice(0, -1),
+      start: Buffer.byteLength(first),
+      end: Buffer.byteLength(first + second),
+    }])
+    expect(readLines(path, appended.lines[0]?.start ?? 0, appended.lines[0]?.end ?? 0, false)).toEqual(appended.lines)
   })
 })

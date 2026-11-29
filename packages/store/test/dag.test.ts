@@ -109,7 +109,12 @@ describe("loadDagRuns", () => {
   })
 
   test("#given no dag directory #when loaded #then it returns an empty snapshot", () => {
-    expect(loadDagRuns(temp())).toEqual({ runs: [], invalidRuns: 0 })
+    expect(loadDagRuns(temp())).toEqual({
+      runs: [],
+      invalidRuns: 0,
+      unsupportedSchemaRuns: 0,
+      unreadableRuns: 0,
+    })
   })
 })
 

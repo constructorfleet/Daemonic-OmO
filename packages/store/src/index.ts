@@ -1,6 +1,10 @@
 export { resolveAgentDir, resolveTaskStateDir, type StoreOptions } from "./agent-dir.js"
+export { JsonlCursor, readLines, type JsonlCursorRead, type JsonlCursorReset, type JsonlLine } from "./jsonl-cursor.js"
+export { fileSignature, isMissing, readJsonRecord, type JsonRecordRead } from "./json-files.js"
+export { RecordDirectory, type RecordScan } from "./record-directory.js"
 export {
   decodeDagRunRecord,
+  DEFAULT_DAG_RUN_MAX_BYTES,
   loadDagRuns,
   readDagEvents,
   type DagEventSnapshot,
@@ -35,6 +39,8 @@ export {
   type DagWaveRecord,
 } from "./dag.js"
 export {
+  findChildSessionFiles,
+  findRootSessionFile,
   readSessionHeader,
   type SessionHeader,
 } from "./session-files.js"

@@ -1,10 +1,11 @@
-import { readFileSync, readdirSync, statSync, type Dirent } from "node:fs"
+import { readdirSync, type Dirent } from "node:fs"
 import { join } from "node:path"
 
+import { isMissing, readJsonRecord } from "./json-files.js"
 import { decodeDagRun, type DagNodeRecord, type DagRunRecord } from "./dag.js"
 import { FileCursor } from "./tail-reader.js"
 
-const MAX_RUN_BYTES = 512 * 1024
+export const DEFAULT_DAG_RUN_MAX_BYTES = 512 * 1024
 const EVENT_TYPES = new Set([
   "dag.run.created", "dag.run.started", "dag.run.paused", "dag.run.resumed", "dag.run.completed",
   "dag.run.failed", "dag.run.cancelled", "dag.wave.started", "dag.wave.completed", "dag.node.transitioned",
@@ -35,6 +36,8 @@ export type DagRunRecordV1 = Omit<DagRunRecord, "nodes"> & {
 export type DagStoreSnapshot = {
   readonly runs: readonly DagRunRecordV1[]
   readonly invalidRuns: number
+  readonly unsupportedSchemaRuns: number
+  readonly unreadableRuns: number
 }
 export type DagEventSnapshot = {
   readonly events: readonly Readonly<Record<string, unknown>>[]
@@ -76,32 +79,46 @@ export function decodeDagRunRecord(value: unknown): DagRunRecordV1 | undefined {
   }
 }
 
-export function loadDagRuns(stateDir: string): DagStoreSnapshot {
+export function loadDagRuns(stateDir: string, maxRunBytes = DEFAULT_DAG_RUN_MAX_BYTES): DagStoreSnapshot {
   const directory = join(stateDir, "dag", "runs")
   let files: Dirent[]
   try {
     files = readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
   } catch (error) {
-    if (isMissing(error)) return { runs: [], invalidRuns: 0 }
+    if (isMissing(error)) return { runs: [], invalidRuns: 0, unsupportedSchemaRuns: 0, unreadableRuns: 0 }
     throw error
   }
   const runs: DagRunRecordV1[] = []
-  let invalidRuns = 0
+  let unsupportedSchemaRuns = 0
+  let unreadableRuns = 0
   for (const file of files.toSorted((a, b) => a.name.localeCompare(b.name))) {
     try {
       const path = join(directory, file.name)
-      if (statSync(path).size > MAX_RUN_BYTES) {
-        invalidRuns += 1
+      const read = readJsonRecord(path, maxRunBytes)
+      if (read.kind !== "value") {
+        unreadableRuns += 1
         continue
       }
-      const record = decodeDagRunRecord(JSON.parse(readFileSync(path, "utf8")))
-      if (record === undefined) invalidRuns += 1
-      else runs.push(record)
+      const value = read.value
+      const record = decodeDagRunRecord(value)
+      if (record !== undefined) {
+        runs.push(record)
+      } else if (isRecord(value) && typeof value["schemaVersion"] === "number" &&
+        Number.isSafeInteger(value["schemaVersion"]) && value["schemaVersion"] !== 1) {
+        unsupportedSchemaRuns += 1
+      } else {
+        unreadableRuns += 1
+      }
     } catch {
-      invalidRuns += 1
+      unreadableRuns += 1
     }
   }
-  return { runs, invalidRuns }
+  return {
+    runs,
+    invalidRuns: unsupportedSchemaRuns + unreadableRuns,
+    unsupportedSchemaRuns,
+    unreadableRuns,
+  }
 }
 
 export function readDagEvents(stateDir: string, runId: string): DagEventSnapshot {
@@ -148,7 +165,4 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 function isSafeSegment(value: string): boolean {
   return value.length > 0 && value !== "." && value !== ".." && !value.includes("/") && !value.includes("\\")
-}
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")
 }

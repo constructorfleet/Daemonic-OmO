@@ -28,7 +28,7 @@ export function discoverProjects(agentDir: string): readonly DiscoveredProject[]
       const header = readSessionHeader(path)
       if (header === undefined) continue
       const cwd = resolve(header.cwd)
-      const latestSessionAt = statSync(path).mtimeMs
+      const latestSessionAt = Math.floor(statSync(path).mtimeMs)
       const current = newestByCwd.get(cwd)
       if (current !== undefined && current.latestSessionAt >= latestSessionAt) continue
       newestByCwd.set(cwd, {

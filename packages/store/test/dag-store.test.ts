@@ -34,7 +34,7 @@ describe("loadDagRuns", () => {
     }])
   })
 
-  test("#given a future schema version #when loaded #then its run is counted invalid", () => {
+  test("#given a future schema version #when loaded #then it is counted as unsupported", () => {
     const state = temp()
     mkdirSync(join(state, "dag", "runs"), { recursive: true })
     writeFileSync(join(state, "dag", "runs", "future.json"), JSON.stringify({
@@ -44,16 +44,55 @@ describe("loadDagRuns", () => {
       rootSessionId: "session-a",
     }))
 
-    expect(loadDagRuns(state)).toEqual({ runs: [], invalidRuns: 1 })
+    expect(loadDagRuns(state)).toEqual({
+      runs: [],
+      invalidRuns: 1,
+      unsupportedSchemaRuns: 1,
+      unreadableRuns: 0,
+    })
   })
 
-  test("#given malformed and missing run stores #when loaded #then invalid data counts and absence is empty", () => {
+  test("#given malformed oversized and missing run stores #when loaded #then unreadable data is neutral", () => {
     const state = temp()
-    mkdirSync(join(state, "dag", "runs"), { recursive: true })
-    writeFileSync(join(state, "dag", "runs", "bad.json"), "{")
+    const runsDir = join(state, "dag", "runs")
+    mkdirSync(runsDir, { recursive: true })
+    writeFileSync(join(runsDir, "bad.json"), "{")
+    writeFileSync(join(runsDir, "large.json"), " ".repeat(512 * 1024 + 1))
 
-    expect(loadDagRuns(state)).toEqual({ runs: [], invalidRuns: 1 })
-    expect(loadDagRuns(temp())).toEqual({ runs: [], invalidRuns: 0 })
+    expect(loadDagRuns(state)).toEqual({
+      runs: [],
+      invalidRuns: 2,
+      unsupportedSchemaRuns: 0,
+      unreadableRuns: 2,
+    })
+    expect(loadDagRuns(temp())).toEqual({
+      runs: [],
+      invalidRuns: 0,
+      unsupportedSchemaRuns: 0,
+      unreadableRuns: 0,
+    })
+  })
+
+  test("#given a run larger than the configured byte ceiling #when loaded #then the configured limit determines readability", () => {
+    const state = temp()
+    const runsDir = join(state, "dag", "runs")
+    mkdirSync(runsDir, { recursive: true })
+    const record = JSON.stringify({
+      runId: "dag_large",
+      rootSessionId: "main-1",
+      name: "x".repeat(128),
+      nodes: [],
+      waves: [],
+    })
+    writeFileSync(join(runsDir, "large.json"), record)
+    const maxBytes = Buffer.byteLength(record) - 1
+
+    expect(loadDagRuns(state, maxBytes)).toMatchObject({
+      runs: [],
+      invalidRuns: 1,
+      unreadableRuns: 1,
+    })
+    expect(loadDagRuns(state, maxBytes + 1).runs.map((run) => run.runId)).toEqual(["dag_large"])
   })
 })
 
