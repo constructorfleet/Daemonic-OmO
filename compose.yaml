@@ -1,0 +1,32 @@
+services:
+  loopback-proxy:
+    image: omo-daemonic:local
+    build:
+      context: .
+      args:
+        OMO_AI_VERSION: ${OMO_AI_VERSION:-5.1.79}
+    entrypoint: ["socat"]
+    command:
+      - TCP-LISTEN:8788,bind=0.0.0.0,reuseaddr,fork
+      - TCP:127.0.0.1:8787
+    ports:
+      - "127.0.0.1:8788:8788"
+    restart: unless-stopped
+    tmpfs:
+      - /var/lib/omo-daemonic:rw,noexec,nosuid
+
+  daemon:
+    image: omo-daemonic:local
+    network_mode: service:loopback-proxy
+    depends_on:
+      loopback-proxy:
+        condition: service_started
+    environment:
+      OMO_DAEMONIC_HOME: /var/lib/omo-daemonic
+    volumes:
+      - daemon-home:/var/lib/omo-daemonic
+      - ./docker/loopback.example.jsonc:/var/lib/omo-daemonic/config.jsonc:ro
+    restart: unless-stopped
+
+volumes:
+  daemon-home:

@@ -1,0 +1,13 @@
+{
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 8787
+  },
+  "publicUrl": "http://127.0.0.1:8788",
+  "users": {
+    "defaultAgentDirRoot": "/var/lib/omo-daemonic/agents",
+    "bootstrapAdmin": {
+      "agentDir": "/var/lib/omo-daemonic/agents/local"
+    }
+  }
+}
