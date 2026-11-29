@@ -67,10 +67,16 @@ export function createThreadSdk(options) {
     },
     async bind(args) {
       log("bind", args)
+      if (args.all_scope !== true) {
+        return { kind: "error", error: { kind: "error", code: "scope_denied", message: "exists outside this workspace", next_action: "pass all_scope" } }
+      }
       return { kind: "ok", binding: { schema_version: 1, binding_id: `bnd-${args.session}`, status: "active", outbound_events: args.binding.outbound_events }, deduplicated: false }
     },
     async report(args) {
       log("report", args)
+      if (args.all_scope !== true) {
+        return { kind: "error", error: { kind: "error", code: "scope_denied", message: "exists outside this workspace", next_action: "pass all_scope" } }
+      }
       return { kind: "ok", binding_id: args.binding_id, event: "completion", cursor: null, armed: true, deduplicated: false, wake: { reached: true } }
     },
     async outbox(args) {

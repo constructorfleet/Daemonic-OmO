@@ -51,13 +51,14 @@ class CompletionWatch {
   async arm(request: BindCompletionRequest): Promise<unknown> {
     const bound = await this.#call("bind", {
       session: request.thread,
+      all_scope: true,
       binding: { platform: "custom", account_id: "omo-daemonic", chat_id: `odm-${request.thread}`, outbound_events: request.events, direction: { inbound: false, outbound: true } },
     })
     const bindingId = isRecord(bound) && isRecord(bound.binding) && typeof bound.binding.binding_id === "string" ? bound.binding.binding_id : null
     if (bindingId === null) return bound
     this.#pending.set(bindingId, request.thread)
     this.#ensureWatcher()
-    const armed = await this.#call("report", { session: request.thread, kind: "completion", text: `${request.thread} settled`, binding_id: bindingId })
+    const armed = await this.#call("report", { session: request.thread, kind: "completion", text: `${request.thread} settled`, binding_id: bindingId, all_scope: true })
     if (!isRecord(armed) || armed.kind !== "ok") {
       this.#settle(bindingId)
       return armed
