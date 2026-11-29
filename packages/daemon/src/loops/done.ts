@@ -51,9 +51,6 @@ export async function evaluateLoop(deps: LoopEvaluationDeps, input: LoopEvaluati
   if (loop.state === "cancelling" || run.cancelRequested || run.outcome?.kind === "cancelled") {
     return { kind: "cancelled", stopReason: loop.stopReason ?? "cancelled" }
   }
-  if (loop.iteration >= Math.min(loop.maxIterations, deps.hardMaxIterations)) {
-    return { kind: "exhausted", stopReason: "max_iterations" }
-  }
   const startedAt = loop.startedAt === undefined ? deps.clock.now() : Date.parse(loop.startedAt)
   const wallBudget = Math.min(loop.maxWallMs ?? deps.defaultMaxWallMs, deps.hardMaxWallMs)
   if (deps.clock.now() - startedAt >= wallBudget) return { kind: "exhausted", stopReason: "max_wall_time" }
@@ -95,6 +92,9 @@ export async function evaluateLoop(deps: LoopEvaluationDeps, input: LoopEvaluati
     }
   }
 
+  if (loop.iteration >= Math.min(loop.maxIterations, deps.hardMaxIterations)) {
+    return { kind: "exhausted", stopReason: "max_iterations" }
+  }
   if (run.outcome?.kind !== "succeeded") {
     return failureDecision(deps, loop, {
       errorDetail: run.errorDetail ?? `iteration ${run.iteration ?? loop.iteration} ended ${run.outcome?.kind ?? "without an outcome"}`,

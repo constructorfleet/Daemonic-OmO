@@ -57,6 +57,7 @@ export async function createLoopRecord(deps: LoopCreationDeps, input: LoopCreati
     revision: 1,
   }
   deps.repos.loops.put(loop, new Date(now).toISOString())
+  let placedLoop = loop
   try {
     const placed = await ensureWorktree(
       { git: deps.git, root: deps.worktreeRoot, maxKeptPerProject: deps.config.limits.maxKeptWorktreesPerProject },
@@ -69,6 +70,15 @@ export async function createLoopRecord(deps: LoopCreationDeps, input: LoopCreati
       deps.repos.loops.update(exhausted, loop.revision, at)
       return exhausted
     }
+    if (placed.path !== loop.worktreePath || placed.branch !== loop.branch) {
+      placedLoop = {
+        ...loop,
+        worktreePath: placed.path,
+        branch: placed.branch,
+        revision: loop.revision + 1,
+      }
+      deps.repos.loops.update(placedLoop, loop.revision, new Date(deps.clock.now()).toISOString())
+    }
   } catch (error) {
     if (!(error instanceof GitError)) throw error
     const at = new Date(deps.clock.now()).toISOString()
@@ -76,5 +86,5 @@ export async function createLoopRecord(deps: LoopCreationDeps, input: LoopCreati
     deps.repos.loops.update(failed, loop.revision, at)
     return failed
   }
-  return deps.repos.loops.get(id) ?? loop
+  return deps.repos.loops.get(id) ?? placedLoop
 }

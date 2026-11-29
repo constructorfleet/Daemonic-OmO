@@ -1,5 +1,6 @@
 import { join } from "node:path"
 
+import { DEFAULT_LIMITS } from "../config/types"
 import type { Clock, GatewayResult, TimerHandle } from "../core/ports"
 import type { Ms } from "../core/types"
 import { tail } from "./command"
@@ -13,9 +14,13 @@ export interface Backoff {
   readonly maxMs: Ms
 }
 
-export const BRIDGE_BACKOFF_DEFAULTS: Backoff = { initialMs: 500, factor: 2, maxMs: 30_000 }
+export const BRIDGE_BACKOFF_DEFAULTS: Backoff = {
+  initialMs: DEFAULT_LIMITS.bridgeRestartBackoffInitialMs,
+  factor: DEFAULT_LIMITS.bridgeRestartBackoffFactor,
+  maxMs: DEFAULT_LIMITS.bridgeRestartBackoffMaxMs,
+}
 /** How long a retired child may take to dispose its SDK after stdin closes before it is killed. */
-export const BRIDGE_STOP_GRACE_MS: Ms = 10_000
+export const BRIDGE_STOP_GRACE_MS: Ms = DEFAULT_LIMITS.bridgeStopGraceMs
 
 const BRIDGE_CHILD = join(import.meta.dir, "bridge-child.ts")
 
@@ -25,6 +30,8 @@ export interface BridgeProcessOptions {
   readonly runtime: BridgeRuntime | null
   readonly clock: Clock
   readonly backoff: Backoff
+  readonly stderrTailChars: number
+  readonly stopGraceMs: Ms
   readonly onCompletion: (event: BridgeCompletion) => void
 }
 
@@ -39,7 +46,7 @@ class Child {
   #resolveHello: (hello: BridgeHello | null) => void = () => {}
   #nextId = 1
 
-  constructor(readonly proc: Proc, onEvent: (event: BridgeEvent) => void) {
+  constructor(readonly proc: Proc, onEvent: (event: BridgeEvent) => void, readonly stderrTailChars: number) {
     this.hello = new Promise((resolve) => (this.#resolveHello = resolve))
     void this.#readLines(onEvent)
     void this.#readStderr()
@@ -91,7 +98,9 @@ class Child {
 
   async #readStderr(): Promise<void> {
     const decoder = new TextDecoder()
-    for await (const chunk of this.proc.stderr) this.stderr = tail(this.stderr + decoder.decode(chunk, { stream: true }), 2000)
+    for await (const chunk of this.proc.stderr) {
+      this.stderr = tail(this.stderr + decoder.decode(chunk, { stream: true }), this.stderrTailChars)
+    }
   }
 }
 
@@ -201,7 +210,7 @@ export class BridgeProcess {
     const { child } = phase
     child.retiring = true
     const { clock } = this.#options
-    const kill = clock.setTimer(clock.now() + BRIDGE_STOP_GRACE_MS, () => child.proc.kill("SIGKILL"))
+    const kill = clock.setTimer(clock.now() + this.#options.stopGraceMs, () => child.proc.kill("SIGKILL"))
     try {
       child.proc.stdin.end()
     } catch {
@@ -220,7 +229,7 @@ export class BridgeProcess {
     const proc = Bun.spawn([runtime.path, BRIDGE_CHILD, JSON.stringify(config)], { cwd: env.HOME ?? "/", env: { ...env }, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
     const child = new Child(proc, (event) => {
       if (event.event === "completion") this.#options.onCompletion(event)
-    })
+    }, this.#options.stderrTailChars)
     const ready = child.hello.then((hello) => {
       if (this.#phase.kind !== "starting" || this.#phase.child !== child || hello === null) return
       if (hello.sdk === "ok") {

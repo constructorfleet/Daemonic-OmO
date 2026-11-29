@@ -8,7 +8,6 @@ import { createApp, type App } from "../../src/app"
 import { loadConfig, systemRng } from "../../src/config"
 import type { Clock, TimerHandle } from "../../src/core/ports"
 import { BridgeClient } from "../../src/omo/bridge-client"
-import { RUNS } from "../../src/runs/engine"
 import { SseReader } from "../api/harness"
 import { isRecord } from "../auth/harness"
 import { CONTRACT, startContract, type ContractContext } from "../contract/harness"
@@ -76,12 +75,23 @@ describe.skipIf(!CONTRACT.spend)("run engine against the installed omo (todo 15 
     }))
     const loaded = await loadConfig({ env: {}, home, homeDir: ctx.root, resolveOmo: () => ({ bin: CONTRACT.omoBin, pluginRoot: CONTRACT.pluginRoot }) })
     token = loaded.secrets.breakglassToken
-    app = await createApp({ loaded, clock, rng: systemRng(), gateway: client, fs, git: new FakeGit(), staticDir: null })
+    const gateway = client
+    if (gateway === undefined) throw new TypeError("contract gateway was not created")
+    const created = await createApp({
+      loaded,
+      clock,
+      rng: systemRng(),
+      gatewayFactory: () => gateway,
+      fs,
+      git: new FakeGit(),
+      staticDir: null,
+    })
+    app = created
+    await created.start()
   })
 
   afterAll(async () => {
-    app?.ctx.services.get(RUNS)?.stop()
-    app?.close()
+    await app?.shutdown()
     await server?.stop(true)
     await client?.stop()
     await stopContract(ctx)

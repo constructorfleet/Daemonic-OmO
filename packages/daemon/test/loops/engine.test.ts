@@ -65,7 +65,7 @@ describe("loop iteration engine", () => {
     const worktree = join(rig.root, "worktrees", rig.project.id, created.id)
     expect(rig.gateway.createCalls.map((call) => call.cwd)).toEqual([worktree, worktree])
     expect(rig.git.worktreeAdds.map((entry) => entry.path)).toEqual([worktree])
-    expect(checks).toEqual([worktree])
+    expect(checks).toEqual([worktree, worktree])
     expect(rig.repos.loops.get(created.id)).toMatchObject({ state: "exhausted", iteration: 2, stopReason: "max_iterations" })
     const iterations = rig.db.query<{ readonly count: number }, [string, string]>(
       "SELECT COUNT(*) AS count FROM events WHERE entity_id = ? AND type = ?",

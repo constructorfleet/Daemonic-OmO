@@ -8,7 +8,9 @@ export function decisionPrompt(template: LoopTemplate, loop: Loop, previous: str
     ? template.spec.prompt
     : `Previous iteration ended with:\n${previous}\n\n${template.spec.prompt}`
   if (!loop.doneWhen.some((predicate) => predicate.kind === "marker")) return prompt
-  return `${prompt}\n\nEnd the final assistant turn with exactly one whole line:\nLOOP_DONE ${loop.nonce}\nLOOP_CONTINUE ${loop.nonce}\nLOOP_BLOCKED ${loop.nonce}: <reason>`
+  return `${prompt}\n\nThis is loop iteration ${loop.iteration} of ${loop.maxIterations}.\n` +
+    `End the final assistant turn with exactly one whole line:\n` +
+    `LOOP_DONE ${loop.nonce}\nLOOP_CONTINUE ${loop.nonce}\nLOOP_BLOCKED ${loop.nonce}: <reason>`
 }
 
 export async function carryForward(run: Run, fs: Fs, maxBytes: number): Promise<string> {

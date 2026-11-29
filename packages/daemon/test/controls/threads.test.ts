@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { sessionId, threadId, ulid } from "../../src/core/ids"
 import type { Project, Run } from "../../src/core/types"
-import { member, memberHeaders, server, stopServers } from "../api/harness"
+import { adminHeaders, member, memberHeaders, server, stopServers } from "../api/harness"
+import { FakeGateway } from "../support/fakes"
 
 afterEach(stopServers)
 
@@ -53,6 +54,53 @@ function linkRun({ target, owner, thread, cwd }: LinkRunInput): Run {
 }
 
 describe("interactive thread controls", () => {
+  test("an admin's project-scoped action uses the project owner's gateway", async () => {
+    const gateways = new Map<string, FakeGateway>()
+    const target = await server({
+      gatewayFactory: (agentDir) => {
+        const existing = gateways.get(agentDir)
+        if (existing !== undefined) return existing
+        const gateway = new FakeGateway()
+        gateways.set(agentDir, gateway)
+        return gateway
+      },
+    })
+    const alice = await member(target, "project-owner")
+    const { clock, repos, rng } = target.app.ctx
+    const projectId = ulid(rng, clock.now())
+    const at = new Date(clock.now()).toISOString()
+    const project: Project = {
+      id: projectId,
+      userId: alice.user.id,
+      name: "owner project",
+      cwd: "/work/alice",
+      agentDir: alice.user.agentDir,
+      stateDir: `${alice.user.agentDir}/projects/${projectId}/senpi-task`,
+      settings: { fullAccessOptIn: false, maxRunning: 1, worktreeForAdhoc: false },
+      state: "active",
+      revision: 1,
+      createdAt: at,
+      updatedAt: at,
+    }
+    repos.projects.put(project)
+    const ownerGateway = target.gatewayForAgentDir(alice.user.agentDir)
+    const thread = ownerGateway.seedThread({ name: "owner thread", cwd: project.cwd, controls: ["send"] })
+    const headers = adminHeaders(target, { "content-type": "application/json", "idempotency-key": "admin-owner-send" })
+
+    const listed = await fetch(`${target.url}/api/v1/threads?projectId=${project.id}`, { headers })
+    const sent = await fetch(`${target.url}/api/v1/threads/${thread}/send?projectId=${project.id}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ text: "send in the owning agent directory", mode: "auto" }),
+    })
+
+    expect(listed.status).toBe(200)
+    expect(await listed.json()).toMatchObject({ items: [{ thread, sessionId: `session-${thread}` }] })
+    expect(sent.status).toBe(200)
+    expect(ownerGateway.sendCalls).toHaveLength(1)
+    expect(target.gatewayForAgentDir(target.agentDir).sendCalls).toHaveLength(0)
+  })
+
   test("lists only gateway threads matching the requested state", async () => {
     const target = await server()
     const alice = await member(target, "alice")

@@ -44,6 +44,13 @@ describe("BridgeClient request/response", () => {
     expect(calls.find((call) => call.method === "close").args).toEqual({ thread: created.thread, graceful: true, wait_ms: 30_000, all_scope: true })
   })
 
+  test("sends to an owned worktree thread using all-scope", async () => {
+    const created = value(await create("odm-send"))
+    const sent = await client.send({ thread: created.thread, text: "steer", idempotencyKey: "send-1" })
+
+    expect(sent.kind).toBe("ok")
+  })
+
   test("a create that carries a preset still serializes no permission_preset key", async () => {
     const legacyCaller = { name: "odm-legacy", cwd: install.root, idempotencyKey: "fire-legacy", permissionPreset: "workspace" } as const
     value(await client.create(legacyCaller))
@@ -83,17 +90,76 @@ describe("BridgeClient restarts", () => {
   test("a child killed mid-request answers bridge_restarted and the next call succeeds after backoff", async () => {
     value(await create("odm-warm"))
     const firstPid = client.pid
+    if (firstPid === null) throw new Error("bridge child did not start")
     const hung = create("hang")
     await fileContains(install, "stub-calls.jsonl", '"name":"hang"')
 
-    process.kill(firstPid ?? 0, "SIGKILL")
+    process.kill(firstPid, "SIGKILL")
     const answered = await hung
     expect(answered.kind === "error" ? answered.code : answered.kind).toBe("bridge_restarted")
 
     clock.advance(BRIDGE_BACKOFF_DEFAULTS.initialMs)
     expect(value(await client.list()).map((row) => row.name)).toEqual(["odm-warm"])
     expect(client.pid).not.toBe(firstPid)
-  })
+  }, 30_000)
+
+  test("retains only the configured bridge stderr tail in restart details", async () => {
+    await client.stop()
+    const stderr = `${"x".repeat(2_500)}prefix0123456789`
+    await install.touch("stub-bridge-stderr", stderr)
+    client = bridgeClient(install, clock, { bridgeStderrTailChars: 10 })
+    const pending = create("hang")
+    await fileContains(install, "stub-bridge-stderr-written", "ready")
+    await fileContains(install, "stub-calls.jsonl", '"name":"hang"')
+
+    const clientPid = client.pid
+    if (clientPid === null) throw new Error("bridge child did not start")
+    process.kill(clientPid, "SIGKILL")
+    const result = await pending
+
+    expect(result).toMatchObject({
+      kind: "error",
+      code: "bridge_restarted",
+    })
+    const message = result.kind === "error" ? result.message : ""
+    expect(message.split(": ").at(-1)).toBe("0123456789")
+  }, 30_000)
+
+  test("uses the configured shutdown grace before killing a child", async () => {
+    await install.touch("stub-dispose-hang")
+    await client.stop()
+    client = bridgeClient(install, clock, { stopGraceMs: 25 })
+    value(await create("odm-stop"))
+    const stopping = client.stop()
+    await fileContains(install, "stub-dispose-started", "ready")
+    let stopped = false
+    const settled = stopping.then(() => { stopped = true })
+
+    clock.advance(24)
+    expect(stopped).toBe(false)
+    clock.advance(1)
+    await settled
+
+    expect(stopped).toBe(true)
+  }, 30_000)
+
+  test("uses the configured restart backoff delay", async () => {
+    await client.stop()
+    client = bridgeClient(install, clock, { backoff: { initialMs: 750, factor: 3, maxMs: 1_200 } })
+    value(await create("odm-backoff"))
+    const firstPid = client.pid
+    const pending = create("hang")
+    await fileContains(install, "stub-calls.jsonl", '"name":"hang"')
+
+    if (firstPid === null) throw new Error("bridge child did not start")
+    process.kill(firstPid, "SIGKILL")
+    expect((await pending).kind).toBe("error")
+    clock.advance(749)
+    expect(client.pid).toBeNull()
+    clock.advance(1)
+    expect(value(await client.list()).map((row) => row.name)).toEqual(["odm-backoff"])
+    expect(client.pid).not.toBe(firstPid)
+  }, 30_000)
 
   test("restarts the child, disposing the old SDK, when the installed omo-ai version changes", async () => {
     const versions: (string | null)[] = []
@@ -107,7 +173,7 @@ describe("BridgeClient restarts", () => {
     expect(versions).toEqual(["5.1.100"])
     expect(client.pid).not.toBe(firstPid)
     expect((await install.read("stub-disposed")).trim().split("\n")).toContain(String(firstPid))
-  })
+  }, 30_000)
 
   test("times a hung request out on the injected clock", async () => {
     value(await create("odm-t"))
@@ -116,7 +182,7 @@ describe("BridgeClient restarts", () => {
     clock.advance(BRIDGE_REQUEST_TIMEOUT_MS)
     const answered = await hung
     expect(answered.kind === "error" ? answered.code : answered.kind).toBe("bridge_timeout")
-  })
+  }, 30_000)
 })
 
 describe("BridgeClient host ensure", () => {

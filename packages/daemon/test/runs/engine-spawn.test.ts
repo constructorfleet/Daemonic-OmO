@@ -27,6 +27,25 @@ describe("spawning a run", () => {
     expect(rig.errors).toEqual([])
   })
 
+  test("a run uses the gateway for its owning project's agent directory", async () => {
+    const rig = await engineRig()
+    const owner = rig.addUser()
+    const project = await rig.addProject(owner)
+    const ownerGateway = rig.gatewayForAgentDir(owner.agentDir)
+    rig.engine.decide({
+      project,
+      spec: spec("Reply with exactly OK"),
+      workspace: { kind: "checkout" },
+      trigger: { kind: "adhoc", actor: owner.id },
+    })
+    await rig.engine.idle()
+
+    expect(rig.gateway.createCalls).toHaveLength(0)
+    expect(ownerGateway.createCalls).toHaveLength(1)
+    expect(ownerGateway.createCalls[0]?.cwd).toBe(project.cwd)
+    expect(rig.errors).toEqual([])
+  })
+
   test("the run and its spawn audit row record the agent-dir default permission mode, a prompt hash and the first 500 characters", async () => {
     const rig = await engineRig()
     const prompt = `${"x".repeat(499)}YZ`

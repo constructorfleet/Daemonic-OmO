@@ -5,6 +5,7 @@ import { ulid } from "../core/ids"
 import type {
   Clock,
   Gateway,
+  GatewayFactory,
   GatewayErrorCode,
   GatewayResult,
   ThreadSnapshot,
@@ -13,7 +14,7 @@ import type { Project, Run, ThreadId, User } from "../core/types"
 import type { Rng } from "../core/ports"
 
 export interface ThreadListDeps {
-  readonly gateway: Gateway
+  readonly gatewayForAgentDir: GatewayFactory
   readonly repos: Repositories
   readonly clock: Clock
   readonly rng: Rng
@@ -32,6 +33,14 @@ function visibleProjects(actor: User, repos: Repositories): readonly Project[] {
   return actor.role === "admin" ? repos.projects.listAll() : repos.projects.listByUser(actor.id)
 }
 
+export function visibleProject(repos: Repositories, actor: User, projectId: Project["id"]): Project {
+  const project = repos.projects.get(projectId)
+  if (project === null || (project.userId !== actor.id && actor.role !== "admin")) {
+    throw new ApiError("not_found", "project not found")
+  }
+  return project
+}
+
 export function runsByThread(actor: User, repos: Repositories): ReadonlyMap<ThreadId, Run> {
   const runs = visibleProjects(actor, repos).flatMap((project) => repos.runs.listByProject(project.id))
   const links = new Map<ThreadId, Run>()
@@ -48,8 +57,8 @@ function gatewayValue<T>(result: GatewayResult<T>): T {
   return result.value
 }
 
-async function threadFromGateway(deps: ThreadListDeps, thread: ThreadId): Promise<ThreadSnapshot> {
-  const snapshot = gatewayValue(await deps.gateway.list({ allScope: true }))
+async function threadFromGateway(gateway: Gateway, thread: ThreadId): Promise<ThreadSnapshot> {
+  const snapshot = gatewayValue(await gateway.list({ allScope: true }))
     .find((row) => row.thread === thread)
   if (snapshot === undefined) throw new ApiError("not_found", "thread not found")
   return snapshot
@@ -60,6 +69,25 @@ function runForThread(deps: ThreadListDeps, actor: User, thread: ThreadId): Run 
   if (run === undefined) return null
   if (actor.role !== "admin" && run.userId !== actor.id) throw new ApiError("not_found", "thread not found")
   return run
+}
+
+function threadContext(
+  deps: ThreadListDeps,
+  actor: User,
+  thread: ThreadId,
+  projectId?: Project["id"],
+): { readonly gateway: Gateway; readonly run: Run | null } {
+  const run = runForThread(deps, actor, thread)
+  const project = projectId === undefined
+    ? run === null ? null : deps.repos.projects.get(run.projectId)
+    : visibleProject(deps.repos, actor, projectId)
+  if (run !== null && (project === null || project.id !== run.projectId)) {
+    throw new ApiError("not_found", "thread not found")
+  }
+  return {
+    gateway: deps.gatewayForAgentDir(project?.agentDir ?? actor.agentDir),
+    run,
+  }
 }
 
 function requireControl(snapshot: ThreadSnapshot, control: string): void {
@@ -93,6 +121,7 @@ export type ThreadSendMode = "auto" | "steer" | "follow_up"
 export interface ThreadSendInput {
   readonly actor: User
   readonly thread: ThreadId
+  readonly projectId?: Project["id"]
   readonly text: string
   readonly mode: ThreadSendMode
   readonly idempotencyKey: string
@@ -111,14 +140,14 @@ export async function sendThread(deps: ThreadListDeps, input: ThreadSendInput): 
   if (new TextEncoder().encode(input.text).byteLength > maxBytes) {
     throw new ApiError("invalid_arguments", `text must be at most ${maxBytes} bytes`)
   }
-  const snapshot = await threadFromGateway(deps, input.thread)
-  const run = runForThread(deps, input.actor, input.thread)
+  const { gateway, run } = threadContext(deps, input.actor, input.thread, input.projectId)
+  const snapshot = await threadFromGateway(gateway, input.thread)
   requireControl(snapshot, "send")
   if (input.mode === "steer" && snapshot.state !== "running") {
     throw new ControlsGatewayError("turn_conflict", "thread has no running turn to steer")
   }
   if (run !== null && snapshot.state !== "running") {
-    const reopened = gatewayValue(await deps.gateway.create({
+    const reopened = gatewayValue(await gateway.create({
       name: run.name,
       cwd: run.cwd,
       ...(run.spec.model === undefined ? {} : { model: run.spec.model }),
@@ -126,9 +155,9 @@ export async function sendThread(deps: ThreadListDeps, input: ThreadSendInput): 
       idempotencyKey: `${run.fireKey}:${run.attempt}`,
     }))
     if (reopened.thread !== input.thread) throw new ControlsGatewayError("internal", "reopened thread address changed")
-    const host = gatewayValue(await deps.gateway.sessionState(input.thread))
+    const host = gatewayValue(await gateway.sessionState(input.thread))
     if (host.held) {
-      gatewayValue(await deps.gateway.releaseHold(input.thread, input.text))
+      gatewayValue(await gateway.releaseHold(input.thread, input.text))
       audit(deps, {
         actor: input.actor,
         thread: input.thread,
@@ -145,7 +174,7 @@ export async function sendThread(deps: ThreadListDeps, input: ThreadSendInput): 
       }
     }
   }
-  const sent = gatewayValue(await deps.gateway.send({
+  const sent = gatewayValue(await gateway.send({
     thread: input.thread,
     text: input.text,
     ...(input.mode === "follow_up" ? { mode: "follow_up" as const } : {}),
@@ -174,16 +203,17 @@ export async function sendThread(deps: ThreadListDeps, input: ThreadSendInput): 
 export interface ThreadActionInput {
   readonly actor: User
   readonly thread: ThreadId
+  readonly projectId?: Project["id"]
 }
 
 export async function interruptThread(
   deps: ThreadListDeps,
   input: ThreadActionInput,
 ): Promise<{ readonly interrupted: true }> {
-  const snapshot = await threadFromGateway(deps, input.thread)
-  const run = runForThread(deps, input.actor, input.thread)
+  const { gateway, run } = threadContext(deps, input.actor, input.thread, input.projectId)
+  const snapshot = await threadFromGateway(gateway, input.thread)
   requireControl(snapshot, "interrupt")
-  const result = await deps.gateway.interrupt({ thread: input.thread, allScope: true })
+  const result = await gateway.interrupt({ thread: input.thread, allScope: true })
   if (result.kind === "error") throw new ControlsGatewayError(result.code, result.message)
   audit(deps, {
     actor: input.actor,
@@ -205,10 +235,10 @@ export async function closeThread(
   deps: ThreadListDeps,
   input: ThreadCloseInput,
 ): Promise<{ readonly closed: boolean; readonly reason: string }> {
-  const snapshot = await threadFromGateway(deps, input.thread)
-  const run = runForThread(deps, input.actor, input.thread)
-  requireControl(snapshot, "close")
-  const result = gatewayValue(await deps.gateway.close({
+  const { gateway, run } = threadContext(deps, input.actor, input.thread, input.projectId)
+  // The SDK exposes close even though the thread list omits it from controls.
+  await threadFromGateway(gateway, input.thread)
+  const result = gatewayValue(await gateway.close({
     thread: input.thread,
     graceful: input.graceful,
     waitMs: input.waitMs,
@@ -233,10 +263,10 @@ export async function setThreadModel(
   deps: ThreadListDeps,
   input: ThreadModelInput,
 ): Promise<{ readonly updated: true }> {
-  const snapshot = await threadFromGateway(deps, input.thread)
-  const run = runForThread(deps, input.actor, input.thread)
+  const { gateway, run } = threadContext(deps, input.actor, input.thread, input.projectId)
+  const snapshot = await threadFromGateway(gateway, input.thread)
   requireControl(snapshot, "set_model")
-  const result = await deps.gateway.setModel({
+  const result = await gateway.setModel({
     thread: input.thread,
     model: input.model,
     ...(input.provider === undefined ? {} : { provider: input.provider }),

@@ -149,7 +149,12 @@ describe("caps and placement", () => {
 
   test("past the kept-worktree cap the run is skipped(worktree_cap) and no thread is created", async () => {
     const rig = await engineRig({ limits: { maxKeptWorktreesPerProject: 1 } })
-    rig.git.seedWorktree(rig.project.cwd, { path: join(rig.root, "worktrees", rig.project.id, "kept"), branch: "kept", head: "abc", bare: false })
+    rig.git.seedWorktree(rig.project.cwd, {
+      path: join(rig.root, "worktrees", rig.project.id, "kept"),
+      branch: "omo-daemonic/sched-kept",
+      head: "abc",
+      bare: false,
+    })
     const run = rig.engine.decide(scheduled(rig, { workspace: { kind: "run_worktree", name: "nightly" } }))
     await rig.engine.idle()
     expect(rig.repos.runs.get(run.id)).toMatchObject({ state: "closed", outcome: { kind: "skipped", reason: "worktree_cap" } })

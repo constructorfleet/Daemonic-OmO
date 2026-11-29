@@ -12,6 +12,10 @@ export function createThreadSdk(options) {
   const threads = () => (existsSync(file("stub-threads.json")) ? JSON.parse(readFileSync(file("stub-threads.json"), "utf8")) : {})
   const save = (all) => writeFileSync(file("stub-threads.json"), JSON.stringify(all))
   const hostUp = () => existsSync(file("host-up"))
+  if (existsSync(file("stub-bridge-stderr"))) {
+    console.error(readFileSync(file("stub-bridge-stderr"), "utf8"))
+    writeFileSync(file("stub-bridge-stderr-written"), "ready")
+  }
   const hostUnavailable = { kind: "error", error: { code: "host_unavailable", message: `The thread host is unavailable at ${dir}/rpc/rpc.sock.`, next_action: "Retry when a host or terminal session is running." } }
   writeFileSync(file("stub-env.json"), JSON.stringify({ env: process.env, options, pid: process.pid }))
 
@@ -30,6 +34,9 @@ export function createThreadSdk(options) {
     },
     async send(args) {
       log("send", args)
+      if (args.all_scope !== true) {
+        return { kind: "error", error: { kind: "error", code: "scope_denied", message: "exists outside this workspace", next_action: "pass all_scope" } }
+      }
       return { kind: "ok", delivery_id: "d-2", message_seq: 1, effective_mode: "follow_up", deduplicated: false, delivery: { kind: hostUp() ? "started" : "queued_offline" }, thread: args.thread }
     },
     async list(args) {
@@ -69,6 +76,10 @@ export function createThreadSdk(options) {
       return { kind: "ok", binding_id: args.binding_id, revision: 1, status: "active", rows, next_cursor: rows.length, acked_cursor: 0 }
     },
     async dispose() {
+      if (existsSync(file("stub-dispose-hang"))) {
+        writeFileSync(file("stub-dispose-started"), "ready")
+        await new Promise(() => {})
+      }
       appendFileSync(file("stub-disposed"), `${process.pid}\n`)
     },
   }

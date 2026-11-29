@@ -47,6 +47,11 @@ export function createAuditRepository(db: Database) {
         "SELECT * FROM audit WHERE user_id = ? ORDER BY at DESC, id LIMIT ?",
       ).all(userId, limit).map(decodeAudit)
     },
+    listByUserAndEntity(userId: AuditEntry["userId"], entityKind: EntityKind, entityId: string, limit: number): readonly AuditEntry[] {
+      return db.query<AuditRow, [string, string, string, number]>(
+        "SELECT * FROM audit WHERE user_id = ? AND entity_kind = ? AND entity_id = ? ORDER BY at DESC, id LIMIT ?",
+      ).all(userId, entityKind, entityId, limit).map(decodeAudit)
+    },
     put(entry: AuditEntry): void {
       db.query(
         `INSERT INTO audit(id, at, user_id, action, entity_kind, entity_id, detail_json)

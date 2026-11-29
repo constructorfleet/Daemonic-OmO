@@ -27,6 +27,7 @@ export async function startLoopIteration(deps: LoopIterationDeps, loop: Loop): P
   const location = loop.worktreePath === undefined || loop.branch === undefined
     ? worktreeLocation(deps.worktreeRoot, project.id, { kind: "loop", id: loop.id, name: project.name })
     : { path: loop.worktreePath, branch: loop.branch }
+  let readyLocation = location
   try {
     const placed = await ensureWorktree(
       { git: deps.git, root: deps.worktreeRoot, maxKeptPerProject: deps.config.limits.maxKeptWorktreesPerProject },
@@ -44,6 +45,7 @@ export async function startLoopIteration(deps: LoopIterationDeps, loop: Loop): P
       })
       return
     }
+    readyLocation = { path: placed.path, branch: placed.branch }
   } catch (error) {
     if (!(error instanceof GitError)) throw error
     deps.save(loop, {
@@ -56,9 +58,9 @@ export async function startLoopIteration(deps: LoopIterationDeps, loop: Loop): P
     })
     return
   }
-  const prepared = loop.worktreePath === location.path && loop.branch === location.branch
+  const prepared = loop.worktreePath === readyLocation.path && loop.branch === readyLocation.branch
     ? loop
-    : deps.save(loop, { ...loop, worktreePath: location.path, branch: location.branch, revision: loop.revision + 1 })
+    : deps.save(loop, { ...loop, worktreePath: readyLocation.path, branch: readyLocation.branch, revision: loop.revision + 1 })
   const previousRun = prepared.activeRunId === undefined ? null : deps.repos.runs.get(prepared.activeRunId)
   if (prepared.state === "running" && prepared.activeRunId !== undefined && previousRun !== null) return
   const restarting = prepared.state === "running" && prepared.activeRunId === undefined
@@ -98,9 +100,9 @@ export async function startLoopIteration(deps: LoopIterationDeps, loop: Loop): P
     spec: {
       ...prepared.spec,
       timeoutMs: Math.min(prepared.spec.timeoutMs, deps.config.hardCaps.runTimeoutMs),
-      prompt: decisionPrompt(prepared, prepared, carried),
+      prompt: decisionPrompt(prepared, { ...prepared, iteration }, carried),
     },
-    workspace: { kind: "shared_worktree", ...location },
+    workspace: { kind: "shared_worktree", ...readyLocation },
     trigger: {
       kind: "loop",
       loopId: prepared.id,

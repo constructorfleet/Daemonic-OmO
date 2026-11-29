@@ -8,25 +8,36 @@ env > "$dir/stub-omo-env.txt"
 
 case "$*" in
   "--version")
+    if [ -f "$dir/stub-version-fail" ]; then cat "$dir/stub-version-fail" >&2; exit 1; fi
     if [ -f "$dir/stub-omo-version" ]; then cat "$dir/stub-omo-version"; else echo "omo 5.1.79 (engine: senpi stub)"; fi
     ;;
   "daemon run --json --pinned")
-    if [ -f "$dir/stub-daemon-fail" ]; then echo "daemon: run failed" >&2; exit 1; fi
+    if [ -f "$dir/stub-daemon-fail" ]; then
+      if [ -s "$dir/stub-daemon-fail" ]; then cat "$dir/stub-daemon-fail" >&2; else echo "daemon: run failed" >&2; fi
+      exit 1
+    fi
     action=start
     if [ -f "$dir/host-up" ]; then action=reuse; fi
     touch "$dir/host-up"
     printf '{"action":"%s","socket":"%s/rpc/rpc.sock","pid":4242,"lifecycle":"ready","instanceId":"stub","generation":0}\n' "$action" "$dir"
     ;;
   "host session state "*" --json")
+    if [ -f "$dir/stub-session-state-fail" ]; then cat "$dir/stub-session-state-fail" >&2; exit 1; fi
     if [ ! -f "$dir/host-up" ]; then echo '{"kind":"error","error":{"code":"host_unavailable","message":"no host"}}'; exit 3; fi
     cat "$dir/stub-session-state.json"
     ;;
   "host session prompt "*)
+    if [ -f "$dir/stub-session-prompt-fail" ]; then cat "$dir/stub-session-prompt-fail" >&2; exit 1; fi
     if [ ! -f "$dir/host-up" ]; then echo '{"kind":"error","error":{"code":"host_unavailable","message":"no host"}}'; exit 3; fi
     echo '{"action":"prompt","sessionId":"rpc-2","disposition":"started"}'
     ;;
   "schedule list --json")
+    if [ -f "$dir/stub-schedule-fail" ]; then cat "$dir/stub-schedule-fail" >&2; exit 1; fi
     if [ -f "$dir/stub-schedule.json" ]; then cat "$dir/stub-schedule.json"; else echo '{"jobs":[],"invalid":[],"runners":[]}'; fi
+    ;;
+  "auth check --provider "*" --json")
+    if [ -f "$dir/stub-auth-fail" ]; then cat "$dir/stub-auth-fail" >&2; exit 1; fi
+    if [ -f "$dir/stub-auth-check.json" ]; then cat "$dir/stub-auth-check.json"; else exit 1; fi
     ;;
   *)
     echo "stub-omo: unexpected arguments: $*" >&2

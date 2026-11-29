@@ -301,8 +301,11 @@ export interface Gateway {
   ): Promise<GatewayResult<CompletionBinding>>
   ensureHost(args: EnsureHostArgs): Promise<GatewayResult<EnsureHostOutcome>>
   sessionState(thread: ThreadId): Promise<GatewayResult<HostSessionState>>
-  /** Engine input through `omo host session prompt`: the only way to release an `unattended` hold. */
+  /** Engine input through the gateway's hold-release operation. */
   releaseHold(thread: ThreadId, text: string): Promise<GatewayResult<ReleaseHoldOutcome>>
   onCompletion(listener: (event: CompletionEvent) => void): () => void
   probe(): Promise<GatewayProbe>
 }
+
+/** Resolves the shared gateway client for one user's omo agent directory. */
+export type GatewayFactory = (agentDir: string) => Gateway

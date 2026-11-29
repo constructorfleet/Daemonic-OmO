@@ -82,6 +82,7 @@ export interface EngineRig {
   readonly clock: FakeClock
   readonly rng: SeededRng
   readonly gateway: TestGateway
+  gatewayForAgentDir(agentDir: string): TestGateway
   readonly git: FakeGit
   readonly fs: FakeFs
   readonly config: RunConfig
@@ -114,6 +115,7 @@ export async function engineRig(options: RigOptions = {}): Promise<EngineRig> {
   const clock = new FakeClock()
   const rng = new SeededRng(7)
   const gateway = new TestGateway()
+  const gateways = new Map<string, TestGateway>()
   const git = new FakeGit()
   const fs = new FakeFs(root)
   const config: RunConfig = {
@@ -131,7 +133,14 @@ export async function engineRig(options: RigOptions = {}): Promise<EngineRig> {
       agentDir: join(root, "agents", id), allowedRoots: [root], settings: {}, createdAt: at, updatedAt: at, lastLoginAt: null,
     }
     repos.users.put(user)
+    gateways.set(user.agentDir, gateways.size === 0 ? gateway : new TestGateway())
     return user
+  }
+
+  const gatewayForAgentDir = (agentDir: string): TestGateway => {
+    const found = gateways.get(agentDir)
+    if (found === undefined) throw new RangeError(`no test gateway for agent dir ${agentDir}`)
+    return found
   }
 
   const addProject = async (owner: User, settings: Partial<ProjectSettings> = {}): Promise<Project> => {
@@ -174,7 +183,7 @@ export async function engineRig(options: RigOptions = {}): Promise<EngineRig> {
   }
 
   const build = (): RunEngine => createRunEngine({
-    db, repos, clock, rng, gateway, git, fs, config,
+    db, repos, clock, rng, gatewayForAgentDir, git, fs, config,
     worktreeRoot: join(root, "worktrees"),
     onError: (error) => errors.push(error),
   })
@@ -182,7 +191,7 @@ export async function engineRig(options: RigOptions = {}): Promise<EngineRig> {
   const user = addUser()
   const project = await addProject(user, options.project)
   const rig: EngineRig = {
-    root, db, repos, clock, rng, gateway, git, fs, config, user, project, errors,
+    root, db, repos, clock, rng, gateway, gatewayForAgentDir, git, fs, config, user, project, errors,
     engine: build(),
     restart() {
       rig.engine.stop()

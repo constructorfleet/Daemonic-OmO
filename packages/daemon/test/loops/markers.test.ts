@@ -23,7 +23,7 @@ function assistant(text: string): string {
   return JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "text", text }] } })
 }
 
-async function setup() {
+async function setup(selectedTemplate: LoopTemplate = template) {
   const rig = await engineRig()
   const sessionDir = join(rig.user.agentDir, "sessions", "--project--")
   await rig.fs.mkdir(sessionDir)
@@ -42,7 +42,7 @@ async function setup() {
     check: async () => ({ exitCode: 1, stdout: "", stderr: "", timedOut: false }),
   })
   rig.engine.setEvaluator((run) => loops.settled(run))
-  const loop = await loops.create({ actor: rig.user, project: rig.project, template })
+  const loop = await loops.create({ actor: rig.user, project: rig.project, template: selectedTemplate })
   await loops.idle()
   await rig.engine.idle()
   const run = rig.repos.runs.listByProject(rig.project.id).find((candidate) => candidate.loopId === loop.id)
@@ -51,6 +51,16 @@ async function setup() {
 }
 
 describe("marker completion", () => {
+  test("a done marker succeeds on the final allowed iteration", async () => {
+    const { rig, loops, loop, run, sessionFile } = await setup({ ...template, maxIterations: 1 })
+    await rig.fs.write(sessionFile, `${assistant(`LOOP_DONE ${loop.nonce}`)}\n`)
+    if (run.threadId === undefined) throw new Error("run has no thread")
+    rig.gateway.setCompletionOutcome(run.threadId, { status: "completed", detail: null })
+    await rig.engine.idle()
+
+    expect(loops.get(loop.id)).toMatchObject({ state: "succeeded", iteration: 1 })
+  })
+
   test("an earlier assistant marker does not finish an iteration", async () => {
     const { rig, loops, loop, run, sessionFile } = await setup()
     const transcript = [

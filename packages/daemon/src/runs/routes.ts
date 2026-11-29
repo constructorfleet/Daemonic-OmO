@@ -52,7 +52,8 @@ export function runRoutes(ctx: FeatureContext): readonly Route[] {
     return [userId]
   }
 
-  function auditPage(scope: ReturnType<typeof scopeFor>, limit: number): readonly AuditEntry[] {
+  function auditPage(scope: ReturnType<typeof scopeFor>, limit: number, run?: Run): readonly AuditEntry[] {
+    if (run !== undefined) return ctx.repos.audit.listByUserAndEntity(run.userId, "run", run.id, limit)
     if (scope.kind === "user") return ctx.repos.audit.listByUser(scope.userId, limit)
     return ctx.db.query<{ readonly id: string }, [number]>("SELECT id FROM audit ORDER BY at DESC, id LIMIT ?").all(limit).flatMap(({ id }) => {
       const parsed = parseUlid(id)
@@ -146,6 +147,15 @@ export function runRoutes(ctx: FeatureContext): readonly Route[] {
     }),
 
     userRoute(ctx, {
+      method: "GET",
+      path: "/api/v1/kill-switch",
+      handle: ({ principal }) => json({
+        held: isSpawnHeld(ctx.db, principal.user.id),
+        runs: records.unfinishedOf(principal.user.id),
+      }),
+    }),
+
+    userRoute(ctx, {
       method: "POST",
       path: "/api/v1/kill-switch",
       handle: async ({ principal, body }) =>
@@ -165,7 +175,12 @@ export function runRoutes(ctx: FeatureContext): readonly Route[] {
       handle: ({ principal, url }) => {
         const scope = scopeFor(principal.user, url.searchParams.get("userId"))
         const limit = parseLimit(url.searchParams.get("limit"), LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT)
-        return json({ items: auditPage(scope, limit), headSeq: ctx.feed.head(scope) })
+        const rawRunId = url.searchParams.get("runId")
+        const run = rawRunId === null ? undefined : visibleRun(principal.user, rawRunId)
+        if (run !== undefined && scope.kind === "user" && scope.userId !== run.userId) {
+          throw new ApiError("not_found", "run not found")
+        }
+        return json({ items: auditPage(scope, limit, run), headSeq: ctx.feed.head(scope) })
       },
     }),
   ]

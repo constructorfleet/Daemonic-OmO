@@ -6,7 +6,7 @@ import { parseUlid } from "../core/ids"
 import type { Project, Schedule, ScheduleId, User } from "../core/types"
 import { PROJECTS } from "../projects/service"
 import { LOOP_LAUNCHER } from "./fire"
-import { parsePreviewCount, parseScheduleCreate, parseSchedulePatch } from "./request"
+import { parsePreviewCount, parseScheduleCreate, parseSchedulePatch, parseSchedulePreview } from "./request"
 import { ScheduleStateError, SCHEDULES } from "./service"
 
 function stateConflict(error: ScheduleStateError): ApiError {
@@ -71,6 +71,21 @@ export function scheduleRoutes(ctx: FeatureContext): readonly Route[] {
           if (error instanceof ScheduleStateError) throw stateConflict(error)
           throw error
         }
+      },
+    }),
+
+    userRoute(ctx, {
+      method: "POST",
+      path: "/api/v1/projects/:id/schedules/preview",
+      handle: ({ principal, params, body }) => {
+        const project = visibleProject(principal.user, params.id ?? "")
+        const trigger = parseSchedulePreview(body, parseContext(project, principal.user))
+        return json({
+          items: schedules().previewTrigger(
+            trigger,
+            parsePreviewCount(null, ctx.config.limits.schedulePreviewMaxCount),
+          ),
+        })
       },
     }),
 

@@ -43,12 +43,33 @@ describe("run worktrees", () => {
     expect(git.worktreeAttempts).toHaveLength(0)
   })
 
+  test("a canonicalized worktree path is reused by its daemon branch", async () => {
+    const git = gitWithRepo()
+    const location = worktreeLocation(ROOT, project.id, { kind: "loop", id: runId, name: "n" })
+    const canonicalPath = `/private${location.path}`
+    git.seedWorktree(project.cwd, { path: canonicalPath, branch: location.branch, head: "abc", bare: false })
+
+    expect(await ensureWorktree({ git, root: ROOT, maxKeptPerProject: 1 }, project, location))
+      .toEqual({ kind: "ready", path: canonicalPath, branch: location.branch })
+    expect(git.worktreeAttempts).toHaveLength(0)
+  })
+
   test("past maxKeptPerProject daemon worktrees of the project the run is capped and nothing is added", async () => {
     const git = gitWithRepo()
     for (const index of [1, 2]) {
-      git.seedWorktree(project.cwd, { path: `${ROOT}/${project.id}/kept-${index}`, branch: `b${index}`, head: "abc", bare: false })
+      git.seedWorktree(project.cwd, {
+        path: `${ROOT}/${project.id}/kept-${index}`,
+        branch: `omo-daemonic/sched-kept-${index}`,
+        head: "abc",
+        bare: false,
+      })
     }
-    git.seedWorktree(project.cwd, { path: `${ROOT}/${ulid(rng, 1_700_000_000_000)}/x`, branch: "other", head: "abc", bare: false })
+    git.seedWorktree(project.cwd, {
+      path: `${ROOT}/${ulid(rng, 1_700_000_000_000)}/x`,
+      branch: "omo-daemonic/sched-other",
+      head: "abc",
+      bare: false,
+    })
     const location = worktreeLocation(ROOT, project.id, { kind: "sched", id: runId, name: "n" })
     expect(await ensureWorktree({ git, root: ROOT, maxKeptPerProject: 2 }, project, location)).toEqual({ kind: "capped", kept: 2 })
     expect(git.worktreeAttempts).toHaveLength(0)

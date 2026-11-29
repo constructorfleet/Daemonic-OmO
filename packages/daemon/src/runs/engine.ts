@@ -4,7 +4,7 @@ import { ServiceKey } from "../api/services"
 import type { Repositories } from "../auth/types"
 import type { Config } from "../config"
 import { ulid } from "../core/ids"
-import type { Clock, Fs, Gateway, Git, Rng, ThreadState, TimerHandle } from "../core/ports"
+import type { Clock, Fs, Gateway, GatewayFactory, Git, Rng, ThreadState, TimerHandle } from "../core/ports"
 import type { CancelReason, ProjectId, Run, RunId, ThreadId, User } from "../core/types"
 import { auditRun, type AuditDeps } from "./audit"
 import { newRun, retryWorkspace, type DecideInput } from "./decide"
@@ -33,7 +33,7 @@ export interface RunEngineDeps {
   readonly repos: Repositories
   readonly clock: Clock
   readonly rng: Rng
-  readonly gateway: Gateway
+  readonly gatewayForAgentDir: GatewayFactory
   readonly git: Git
   readonly fs: Fs
   readonly config: RunConfig
@@ -83,7 +83,7 @@ export interface RunEngine {
 export const RUNS = new ServiceKey<RunEngine>("runs")
 
 export function createRunEngine(deps: RunEngineDeps): RunEngine {
-  const { db, repos, clock, rng, gateway, config } = deps
+  const { db, repos, clock, rng, config } = deps
   const waits: EngineWaits = { ...DEFAULT_WAITS, ...deps.waits }
   const report = deps.onError ?? ((error: unknown) => console.error("omo-daemonic: run engine step failed", error))
   const records = createRunRecords(db, repos, clock)
@@ -91,6 +91,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
   const locks = new Map<RunId, Promise<unknown>>()
   const inflight = new Set<Promise<void>>()
   const timers = new Map<RunId, TimerHandle>()
+  const completionSubscriptions = new Map<string, () => void>()
   const pendingCancel = new Map<RunId, CancelReason>()
   let evaluator: Evaluator | null = null
   let cursor: ProjectId | null = null
@@ -115,8 +116,26 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     return next
   }
 
-  const core: EngineCore = {
-    repos, clock, gateway, git: deps.git, fs: deps.fs, records, audit, waits,
+  let core: EngineCore
+  const gatewayForAgentDir: GatewayFactory = (agentDir) => {
+    const gateway = deps.gatewayForAgentDir(agentDir)
+    if (!completionSubscriptions.has(agentDir)) {
+      completionSubscriptions.set(agentDir, gateway.onCompletion((event) => {
+        const run = records.activeByThread(event.thread)
+        if (run === null || run.completionBindingId !== event.bindingId) return
+        const project = repos.projects.get(run.projectId)
+        if (project?.agentDir !== agentDir) return
+        const outcome: SettleOutcome = event.outcome.status === "completed" || event.outcome.status === "idle"
+          ? { kind: "succeeded" }
+          : { kind: "failed", reason: "turn_error" }
+        track(serial(run.id, () => settleRun(core, run.id, outcome)))
+      }))
+    }
+    return gateway
+  }
+
+  core = {
+    repos, clock, gatewayForAgentDir, git: deps.git, fs: deps.fs, records, audit, waits,
     worktreeRoot: deps.worktreeRoot,
     maxKeptWorktreesPerProject: config.limits.maxKeptWorktreesPerProject,
     readBytes: config.defaults.readBytes,
@@ -128,12 +147,29 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
   }
 
   async function threadStates(live: readonly Run[]): Promise<ReadonlyMap<ThreadId, ThreadState>> {
-    if (!live.some((run) => run.state !== "creating" && run.threadId !== undefined)) return new Map()
-    const listed = await gateway.list({ allScope: true })
-    if (listed.kind === "ok") return new Map(listed.value.map((snapshot) => [snapshot.thread, snapshot.state]))
-    // Without a listing every unfinished thread is assumed busy, so a degraded gateway never over-dispatches.
-    return new Map(live.flatMap((run): [ThreadId, ThreadState][] =>
-      run.threadId === undefined || run.state === "kept" ? [] : [[run.threadId, "running"]]))
+    const byAgentDir = new Map<string, Run[]>()
+    const states = new Map<ThreadId, ThreadState>()
+    for (const run of live) {
+      if (run.threadId === undefined || run.state === "creating" || run.state === "kept") continue
+      const project = repos.projects.get(run.projectId)
+      if (project === null) {
+        states.set(run.threadId, "running")
+        continue
+      }
+      const runs = byAgentDir.get(project.agentDir) ?? []
+      runs.push(run)
+      byAgentDir.set(project.agentDir, runs)
+    }
+    await Promise.all([...byAgentDir].map(async ([agentDir, runs]) => {
+      const listed = await gatewayForAgentDir(agentDir).list({ allScope: true })
+      if (listed.kind === "ok") {
+        for (const snapshot of listed.value) states.set(snapshot.thread, snapshot.state)
+      } else {
+        // Without a listing, unfinished threads stay busy so a degraded gateway never over-dispatches.
+        for (const run of runs) if (run.threadId !== undefined) states.set(run.threadId, "running")
+      }
+    }))
+    return states
   }
 
   async function dispatchOnce(): Promise<void> {
@@ -192,16 +228,6 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     return run
   }
 
-  const unsubscribe = gateway.onCompletion((event) => {
-    const run = records.activeByThread(event.thread)
-    if (run !== null && run.completionBindingId === event.bindingId) {
-      const outcome: SettleOutcome = event.outcome.status === "completed" || event.outcome.status === "idle"
-        ? { kind: "succeeded" }
-        : { kind: "failed", reason: "turn_error" }
-      track(serial(run.id, () => settleRun(core, run.id, outcome)))
-    }
-  })
-
   async function cancel(actor: User, id: RunId, reason: CancelReason): Promise<CancelResult> {
     pendingCancel.set(id, reason)
     try {
@@ -216,7 +242,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
 
     async spawn(input) {
       if (isSpawnHeld(db, input.project.userId)) return { kind: "held" }
-      const probe = await gateway.probe()
+      const probe = await gatewayForAgentDir(input.project.agentDir).probe()
       if (probe.sdkLoad === "fail") return { kind: "degraded", detail: probe.detail ?? "sdk.load failed" }
       return { kind: "queued", run: decide(input) }
     },
@@ -272,7 +298,8 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
       running = false
       if (supervisor !== null) clock.clearTimer(supervisor)
       supervisor = null
-      unsubscribe()
+      for (const unsubscribe of completionSubscriptions.values()) unsubscribe()
+      completionSubscriptions.clear()
       for (const timer of timers.values()) clock.clearTimer(timer)
       timers.clear()
     },

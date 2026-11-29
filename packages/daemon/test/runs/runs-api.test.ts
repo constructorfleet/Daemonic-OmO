@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { isRecord } from "../auth/harness"
-import { parseUlid } from "../../src/core/ids"
+import { parseUlid, threadId } from "../../src/core/ids"
 import { RUNS } from "../../src/runs/engine"
 import type { E2eServer } from "../support/e2e-server"
 import { member, memberHeaders, server, stopServers, type Member } from "../api/harness"
@@ -90,6 +90,41 @@ describe("runs api", () => {
     expect((await call(target, alice, "POST", `/projects/${projectId}/runs`, { prompt: "x", permissionPreset: "workspace" })).status).toBe(400)
   })
 
+  test("thread close uses the SDK even when list controls omit close", async () => {
+    const { target, alice, bob, projectId } = await setup()
+    const created = await call(target, alice, "POST", `/projects/${projectId}/runs`, { prompt: "work" })
+    expect(created.status).toBe(201)
+    const queued = await json(created)
+    if (typeof queued.id !== "string") throw new Error("created run did not expose its id")
+    const runId = queued.id
+    await idle(target)
+    const run = await json(await call(target, alice, "GET", `/runs/${encodeURIComponent(runId)}`))
+    if (typeof run.threadId !== "string") throw new Error("run did not expose its thread id")
+    const thread = threadId(run.threadId)
+    target.gateway.setThreadControls(thread, ["interrupt", "send"])
+
+    const closed = await call(
+      target,
+      alice,
+      "POST",
+      `/threads/${encodeURIComponent(thread)}/close?projectId=${encodeURIComponent(projectId)}`,
+      { graceful: true, wait_ms: 0 },
+    )
+    expect(closed.status).toBe(200)
+    expect(await json(closed)).toMatchObject({ closed: true, reason: "closed" })
+    expect(target.gateway.closeCalls.map(({ thread: closedThread }) => closedThread)).toEqual([thread])
+
+    const unrelatedRun = await call(target, alice, "POST", `/projects/${projectId}/runs`, { prompt: "separate run" })
+    expect(unrelatedRun.status).toBe(201)
+    await idle(target)
+
+    const audit = await json(await call(target, alice, "GET", `/audit?runId=${encodeURIComponent(runId)}`))
+    const rows = Array.isArray(audit.items) ? audit.items.filter(isRecord) : []
+    expect(rows.map((row) => row.action)).toEqual(expect.arrayContaining(["run.spawn", "thread.close"]))
+    expect(rows.every((row) => row.entityKind === "run" && row.entityId === runId)).toBe(true)
+    expect((await call(target, bob, "GET", `/audit?runId=${encodeURIComponent(runId)}`)).status).toBe(404)
+  })
+
   test("cancel and retry write audit rows on the owner's log only", async () => {
     const { target, alice, bob, projectId } = await setup()
     const run = await json(await call(target, alice, "POST", `/projects/${projectId}/runs`, { prompt: "work" }))
@@ -120,7 +155,9 @@ describe("runs api", () => {
     expect([held.status, await errorCode(held)]).toEqual([409, "state_conflict"])
 
     expect(await json(await call(target, alice, "POST", "/kill-switch/release", {}))).toEqual({ released: [alice.user.id] })
-    expect((await call(target, alice, "POST", `/projects/${projectId}/runs`, { prompt: "again" })).status).toBe(201)
+    const released = await call(target, alice, "POST", `/projects/${projectId}/runs`, { prompt: "again" })
+    expect(released.status).toBe(201)
+    await idle(target)
   })
 
   test("archive with force=true cancels the project's unfinished runs, then archives it", async () => {

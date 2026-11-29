@@ -1,6 +1,6 @@
 import { join } from "node:path"
 
-import type { Env, OmoConfig } from "../config/types"
+import { DEFAULT_LIMITS, type Env, type OmoConfig } from "../config/types"
 import { threadId as toThreadId } from "../core/ids"
 import type {
   BindCompletionArgs,
@@ -31,13 +31,13 @@ import type {
   WatchStamp,
 } from "../core/ports"
 import type { Ms, ThreadId } from "../core/types"
-import { BRIDGE_BACKOFF_DEFAULTS, BridgeProcess, type Backoff } from "./bridge-process"
+import { BRIDGE_BACKOFF_DEFAULTS, BRIDGE_STOP_GRACE_MS, BridgeProcess, type Backoff } from "./bridge-process"
 import { completionOutcome, decodeAck, decodeBinding, decodeClose, decodeCreate, decodeSend, isRecord, parseThreadList, refusal } from "./decode"
 import { OmoCli } from "./host"
 import type { BridgeMethod } from "./protocol"
 import { omoChildEnv, selectBridgeRuntime } from "./runtime"
 
-export { BRIDGE_BACKOFF_DEFAULTS } from "./bridge-process"
+export { BRIDGE_BACKOFF_DEFAULTS, BRIDGE_STOP_GRACE_MS } from "./bridge-process"
 
 /** Base deadline of one bridge request; `close` adds its own `waitMs`. */
 export const BRIDGE_REQUEST_TIMEOUT_MS: Ms = 60_000
@@ -55,6 +55,9 @@ export interface BridgeClientOptions {
   readonly user?: string
   readonly requestTimeoutMs?: Ms
   readonly commandTimeoutMs?: Ms
+  readonly commandStderrTailChars?: number
+  readonly bridgeStderrTailChars?: number
+  readonly stopGraceMs?: Ms
   readonly backoff?: Backoff
   /** Awaited after the child restarted for a new installed omo-ai version (the feature re-runs the probe). */
   readonly onVersionChange?: (version: string | null) => Promise<void>
@@ -80,13 +83,22 @@ export class BridgeClient implements Gateway {
     this.#options = options
     const env = omoChildEnv(options.baseEnv, options.agentDir)
     this.#packageJson = join(options.omo.pluginRoot, "..", "package.json")
-    this.#cli = new OmoCli({ bin: options.omo.bin, agentDir: options.agentDir, baseEnv: options.baseEnv, clock: options.clock, ...(options.commandTimeoutMs === undefined ? {} : { timeoutMs: options.commandTimeoutMs }) })
+    this.#cli = new OmoCli({
+      bin: options.omo.bin,
+      agentDir: options.agentDir,
+      baseEnv: options.baseEnv,
+      clock: options.clock,
+      ...(options.commandTimeoutMs === undefined ? {} : { timeoutMs: options.commandTimeoutMs }),
+      ...(options.commandStderrTailChars === undefined ? {} : { stderrTailChars: options.commandStderrTailChars }),
+    })
     this.#process = new BridgeProcess({
       config: { pluginRoot: options.omo.pluginRoot, agentDir: options.agentDir, user: options.user ?? "omo-daemonic" },
       env,
       runtime: selectBridgeRuntime(env),
       clock: options.clock,
       backoff: options.backoff ?? BRIDGE_BACKOFF_DEFAULTS,
+      stderrTailChars: options.bridgeStderrTailChars ?? DEFAULT_LIMITS.bridgeStderrTailChars,
+      stopGraceMs: options.stopGraceMs ?? BRIDGE_STOP_GRACE_MS,
       onCompletion: (event) => {
         const pushed: CompletionEvent = { bindingId: event.bindingId, thread: toThreadId(event.thread), outcome: completionOutcome(event.outcome) }
         for (const listener of this.#listeners) listener(pushed)
@@ -113,7 +125,13 @@ export class BridgeClient implements Gateway {
   }
 
   send(args: SendArgs): Promise<GatewayResult<SendOutcome>> {
-    return this.#call("send", { thread: args.thread, text: args.text, mode: args.mode, idempotency_key: args.idempotencyKey }, decodeSend)
+    return this.#call("send", {
+      thread: args.thread,
+      text: args.text,
+      mode: args.mode,
+      idempotency_key: args.idempotencyKey,
+      all_scope: true,
+    }, decodeSend)
   }
 
   /** The SDK's `read` returns transcript entries; the snapshot comes from the thread's list row. */

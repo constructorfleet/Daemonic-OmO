@@ -80,6 +80,7 @@ export interface ScheduleService {
   remove(actor: User, schedule: Schedule, cancelRuns: boolean): Promise<void>
   fire(schedule: Schedule): Promise<FireOutcome>
   preview(schedule: Schedule, count: number): readonly PreviewSlot[]
+  previewTrigger(trigger: ScheduleTrigger, count: number): readonly PreviewSlot[]
 }
 
 export const SCHEDULES = new ServiceKey<ScheduleService>("schedules")
@@ -93,6 +94,11 @@ export function createScheduleService(deps: ScheduleServiceDeps): ScheduleServic
   const { db, repos, clock, config, scheduler } = deps
   const writer = scheduleWriter({ ledger: deps.ledger, clock })
   const nowIso = (): string => new Date(clock.now()).toISOString()
+  const previewTrigger = (trigger: ScheduleTrigger, count: number): readonly PreviewSlot[] => {
+    const compiled = compileTrigger(trigger)
+    if (compiled.kind === "error") return []
+    return previewSlots(compiled.source, clock.now() - 1, count)
+  }
 
   const assignPlacement = (schedule: Schedule, placement: SchedulePlacement): Schedule => ({
     ...stripErrorReason(schedule),
@@ -231,9 +237,9 @@ export function createScheduleService(deps: ScheduleServiceDeps): ScheduleServic
     },
 
     preview(schedule, count) {
-      const compiled = compileTrigger(schedule.trigger)
-      if (compiled.kind === "error") return []
-      return previewSlots(compiled.source, clock.now() - 1, count)
+      return previewTrigger(schedule.trigger, count)
     },
+
+    previewTrigger,
   }
 }

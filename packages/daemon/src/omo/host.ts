@@ -1,4 +1,4 @@
-import type { Env } from "../config/types"
+import { DEFAULT_LIMITS, type Env } from "../config/types"
 import type {
   Clock,
   EnsureHostOutcome,
@@ -23,6 +23,7 @@ export interface OmoCliOptions {
   readonly baseEnv: Env
   readonly clock: Clock
   readonly timeoutMs?: Ms
+  readonly stderrTailChars?: number
 }
 
 export interface ScheduleListing {
@@ -38,10 +39,12 @@ export interface ScheduleListing {
 export class OmoCli {
   readonly #options: OmoCliOptions
   readonly #env: Readonly<Record<string, string>>
+  readonly #stderrTailChars: number
 
   constructor(options: OmoCliOptions) {
     this.#options = options
     this.#env = omoChildEnv(options.baseEnv, options.agentDir)
+    this.#stderrTailChars = options.stderrTailChars ?? DEFAULT_LIMITS.omoCommandStderrTailChars
   }
 
   get agentDir(): string {
@@ -52,18 +55,18 @@ export class OmoCli {
     const result = await this.#run(["daemon", "run", "--json", "--pinned"])
     const answer = parseJson(result.stdout)
     if (result.exitCode !== 0 || !isRecord(answer) || typeof answer.action !== "string") {
-      return refusal("host_unavailable", `omo daemon run exited ${result.exitCode}: ${tail(result.stderr || result.stdout)}`)
+      return refusal("host_unavailable", `omo daemon run exited ${result.exitCode}: ${tail(result.stderr || result.stdout, this.#stderrTailChars)}`)
     }
     return { kind: "ok", value: { started: answer.action === "start", pid: typeof answer.pid === "number" ? answer.pid : null } }
   }
 
   async sessionState(thread: ThreadId): Promise<GatewayResult<HostSessionState>> {
     const result = await this.#run(["host", "session", "state", thread, "--json"])
-    const failed = commandRefusal(result, "omo host session state")
+    const failed = commandRefusal(result, "omo host session state", this.#stderrTailChars)
     if (failed !== null) return failed
     const answer = parseJson(result.stdout)
     const state = isRecord(answer) && isRecord(answer.state) ? answer.state : null
-    if (state === null) return refusal("internal", `unrecognized host session state answer: ${tail(result.stdout)}`)
+    if (state === null) return refusal("internal", `unrecognized host session state answer: ${tail(result.stdout, this.#stderrTailChars)}`)
     const holds = Array.isArray(state.holds) ? state.holds.flatMap((hold) => (isRecord(hold) && typeof hold.kind === "string" ? [hold.kind] : [])) : []
     const lifecycle = isRecord(state.lifecycle) && typeof state.lifecycle.state === "string" ? state.lifecycle.state : null
     return { kind: "ok", value: { thread, held: holds.includes("unattended"), paused: state.paused === true, holds, lifecycle } }
@@ -71,11 +74,11 @@ export class OmoCli {
 
   async releaseHold(thread: ThreadId, text: string): Promise<GatewayResult<ReleaseHoldOutcome>> {
     const result = await this.#run(["host", "session", "prompt", thread, text])
-    const failed = commandRefusal(result, "omo host session prompt")
+    const failed = commandRefusal(result, "omo host session prompt", this.#stderrTailChars)
     if (failed !== null) return failed
     const answer = parseJson(result.stdout)
     if (!isRecord(answer) || typeof answer.disposition !== "string") {
-      return refusal("internal", `unrecognized host session prompt answer: ${tail(result.stdout)}`)
+      return refusal("internal", `unrecognized host session prompt answer: ${tail(result.stdout, this.#stderrTailChars)}`)
     }
     return { kind: "ok", value: { disposition: answer.disposition } }
   }
@@ -85,18 +88,25 @@ export class OmoCli {
     const result = await this.#run(["--version"])
     const line = result.stdout.trim()
     const version = /^omo (\S+)/.exec(line)?.[1] ?? null
-    return { version: result.exitCode === 0 ? version : null, detail: result.exitCode === 0 ? line : `exit ${result.exitCode}: ${tail(result.stderr)}` }
+    return { version: result.exitCode === 0 ? version : null, detail: result.exitCode === 0 ? line : `exit ${result.exitCode}: ${tail(result.stderr, this.#stderrTailChars)}` }
   }
 
   async scheduleList(): Promise<GatewayResult<ScheduleListing>> {
     const result = await this.#run(["schedule", "list", "--json"])
-    const failed = commandRefusal(result, "omo schedule list")
+    const failed = commandRefusal(result, "omo schedule list", this.#stderrTailChars)
     if (failed !== null) return failed
     const answer = parseJson(result.stdout)
     if (!isRecord(answer) || !Array.isArray(answer.jobs) || !Array.isArray(answer.invalid)) {
-      return refusal("internal", `unrecognized schedule list answer: ${tail(result.stdout)}`)
+      return refusal("internal", `unrecognized schedule list answer: ${tail(result.stdout, this.#stderrTailChars)}`)
     }
     return { kind: "ok", value: { jobs: answer.jobs.length, invalid: answer.invalid.length } }
+  }
+
+  async authCheck(provider: string): Promise<{ readonly ok: boolean; readonly detail: string }> {
+    const result = await this.#run(["auth", "check", "--provider", provider, "--json"])
+    return result.exitCode === 0
+      ? { ok: true, detail: `provider ${provider} is ready` }
+      : { ok: false, detail: `omo auth check for ${provider} exited ${result.exitCode}: ${tail(result.stderr || result.stdout, this.#stderrTailChars)}` }
   }
 
   #run(args: readonly string[]): Promise<CommandResult> {
@@ -105,11 +115,11 @@ export class OmoCli {
   }
 }
 
-function commandRefusal(result: CommandResult, label: string): GatewayResult<never> | null {
+function commandRefusal(result: CommandResult, label: string, stderrTailChars: number): GatewayResult<never> | null {
   if (result.exitCode === 0) return null
   const code: GatewayErrorCode = result.exitCode === EXIT_HOST_UNAVAILABLE ? "host_unavailable" : "internal"
   const why = result.timedOut ? "timed out" : `exited ${result.exitCode}`
-  return refusal(code, `${label} ${why}: ${tail(result.stderr || result.stdout)}`)
+  return refusal(code, `${label} ${why}: ${tail(result.stderr || result.stdout, stderrTailChars)}`)
 }
 
 function parseJson(text: string): unknown {

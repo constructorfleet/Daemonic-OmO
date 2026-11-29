@@ -1,12 +1,13 @@
 import { accessSync, constants, mkdirSync, mkdtempSync } from "node:fs"
 import { homedir, tmpdir, userInfo } from "node:os"
-import { basename, delimiter, join } from "node:path"
+import { basename, delimiter, dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import type { GatewayErrorCode, GatewayProbe } from "../../src/core/ports"
 import type { SdkCall, SdkChildReply } from "./sdk-child"
 
 const HOME = process.env.HOME ?? homedir()
-const SDK_CHILD = join(import.meta.dir, "sdk-child.ts")
+const SDK_CHILD = join(dirname(fileURLToPath(import.meta.url)), "sdk-child.ts")
 export const THREAD_PREFIX = "omo-daemonic-contract-"
 
 export const CONTRACT = {

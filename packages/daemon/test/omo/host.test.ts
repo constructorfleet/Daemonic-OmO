@@ -28,6 +28,63 @@ describe("OmoCli host helpers against a stub omo binary", () => {
     expect((await install.read("stub-omo-calls.log")).trim().split("\n")).toEqual(["daemon run --json --pinned", "daemon run --json --pinned"])
   })
 
+  test("authCheck asks for readiness for one provider in JSON mode", async () => {
+    await install.touch("stub-auth-check.json", '{"ready":true}')
+
+    expect(await cli.authCheck("openai")).toEqual({ ok: true, detail: "provider openai is ready" })
+    expect((await install.read("stub-omo-calls.log")).trim().split("\n").at(-1))
+      .toBe("auth check --provider openai --json")
+  })
+
+  test("authCheck retains the configured stderr tail on failure", async () => {
+    await install.touch("stub-auth-fail", "prefix0123456789")
+    const configuredCli = new OmoCli({
+      bin: STUB_OMO,
+      agentDir: install.agentDir,
+      baseEnv: PARENT_ENV,
+      clock: new FakeClock(),
+      stderrTailChars: 10,
+    })
+
+    expect(await configuredCli.authCheck("openai"))
+      .toEqual({ ok: false, detail: "omo auth check for openai exited 1: 0123456789" })
+  })
+
+  test("every OmoCli command failure uses the configured stderr tail", async () => {
+    const configuredCli = new OmoCli({
+      bin: STUB_OMO,
+      agentDir: install.agentDir,
+      baseEnv: PARENT_ENV,
+      clock: new FakeClock(),
+      stderrTailChars: 10,
+    })
+    const stderr = `${"x".repeat(600)}prefix0123456789`
+    await Promise.all([
+      install.touch("stub-daemon-fail", stderr),
+      install.touch("stub-session-state-fail", stderr),
+      install.touch("stub-session-prompt-fail", stderr),
+      install.touch("stub-version-fail", stderr),
+      install.touch("stub-schedule-fail", stderr),
+      install.touch("stub-auth-fail", stderr),
+    ])
+
+    const gatewayResults = [
+      await configuredCli.ensureHost(),
+      await configuredCli.sessionState(THREAD),
+      await configuredCli.releaseHold(THREAD, "resume"),
+      await configuredCli.scheduleList(),
+    ]
+    const commandDetails = [
+      ...gatewayResults.map((result) => result.kind === "error" ? result.message : ""),
+      (await configuredCli.version()).detail,
+      (await configuredCli.authCheck("openai")).detail,
+    ]
+
+    expect(commandDetails).toHaveLength(6)
+    expect(commandDetails.map((detail) => detail.split(": ").at(-1)))
+      .toEqual(Array.from({ length: 6 }, () => "0123456789"))
+  })
+
   test("a failed host start is host_unavailable with the stderr tail", async () => {
     await install.touch("stub-daemon-fail")
     expect(await cli.ensureHost()).toEqual({ kind: "error", code: "host_unavailable", message: "omo daemon run exited 1: daemon: run failed" })

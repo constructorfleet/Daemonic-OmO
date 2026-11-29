@@ -1,4 +1,4 @@
-import { join } from "node:path"
+import { basename, dirname, join } from "node:path"
 
 import type { Git } from "../core/ports"
 import type { LoopId, Project, ProjectId, RunId } from "../core/types"
@@ -50,10 +50,18 @@ export async function ensureWorktree(
   location: WorktreeLocation,
 ): Promise<WorktreeResult> {
   const listed = await deps.git.worktreeList(project.cwd)
-  if (listed.some((entry) => entry.path === location.path)) return { kind: "ready", ...location }
-  const projectRoot = join(deps.root, project.id)
-  const kept = listed.filter((entry) => entry.path.startsWith(`${projectRoot}/`)).length
+  const existing = listed.find((entry) => entry.path === location.path || entry.branch === location.branch)
+  if (existing !== undefined) {
+    return {
+      kind: "ready",
+      path: existing.path,
+      branch: existing.branch ?? location.branch,
+    }
+  }
+  const kept = listed.filter((entry) =>
+    entry.branch?.startsWith("omo-daemonic/") === true && basename(dirname(entry.path)) === project.id,
+  ).length
   if (kept >= deps.maxKeptPerProject) return { kind: "capped", kept }
-  await deps.git.worktreeAdd({ repo: project.cwd, path: location.path, branch: location.branch, base: "HEAD" })
-  return { kind: "ready", ...location }
+  const added = await deps.git.worktreeAdd({ repo: project.cwd, path: location.path, branch: location.branch, base: "HEAD" })
+  return { kind: "ready", path: added.path, branch: added.branch ?? location.branch }
 }

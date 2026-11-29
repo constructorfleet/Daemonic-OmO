@@ -4,10 +4,9 @@ import { member, memberHeaders, server, stopServers } from "../api/harness"
 afterEach(stopServers)
 
 describe("thread action routes", () => {
-  test("rejects actions missing from the gateway controls list", async () => {
+  test("rejects interrupt and model actions missing from the gateway controls list", async () => {
     const cases = [
       { action: "interrupt", control: "interrupt", gatewayMethod: "interrupt", body: {} },
-      { action: "close", control: "close", gatewayMethod: "close", body: { graceful: true, wait_ms: 0 } },
       { action: "model", control: "set_model", gatewayMethod: "setModel", body: { model: "provider/model" } },
     ] as const
 

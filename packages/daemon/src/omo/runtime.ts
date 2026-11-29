@@ -4,7 +4,7 @@ import { delimiter, join } from "node:path"
 
 import type { Env } from "../config/types"
 
-/** The only parent variables an omo child sees, plus `OMO_CODING_AGENT_DIR`. Never daemon secrets or `BUN_INSTALL`. */
+/** The only parent variables an omo child sees, plus `OMO_CODING_AGENT_DIR`. */
 export const OMO_CHILD_ENV_KEYS = ["PATH", "HOME", "USER", "LANG", "TMPDIR"] as const
 
 const PRIVATE_RUNTIME_MARKER = "/.omo-daemonic/runtime/"
@@ -34,8 +34,8 @@ export interface BridgeRuntime {
 }
 
 /**
- * omo's launcher order (`bin/omo.js`): `$BUN_INSTALL/bin/bun`, `~/.bun/bin/bun`, `bun` on PATH, then `node`.
- * `BUN_INSTALL` is never in the child env, so the first candidate is always `~/.bun/bin/bun`.
+ * omo's launcher prefers its configured Bun install, then `~/.bun/bin/bun`, `bun` on PATH, then `node`.
+ * The child receives only the allowlisted parent variables, so its launcher uses `~/.bun/bin/bun` when available.
  */
 export function selectBridgeRuntime(env: Readonly<Record<string, string>>): BridgeRuntime | null {
   const home = env.HOME ?? homedir()

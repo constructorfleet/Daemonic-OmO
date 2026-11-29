@@ -14,6 +14,7 @@ import {
 import { parseRunCreate } from "../runs/request"
 import type { LoopLauncher } from "./fire"
 import type { ScheduleInput, SchedulePatchInput } from "./service"
+import { compileTrigger } from "./slots"
 
 /** Plan contract: interval slots are at least a minute apart. */
 export const MIN_INTERVAL_MS = 60_000
@@ -70,12 +71,18 @@ function oneOf<T extends string>(value: unknown, label: string, options: readonl
   return found
 }
 
-/** Structure only: a cron's zone and expression are checked when the schedule is placed, and store it `errored`. */
+/** Reject malformed cron syntax here; a valid expression with an unknown zone is stored as `errored` at placement. */
 function parseTrigger(value: unknown, now: Ms): ScheduleTrigger {
   const raw = record(value, "trigger")
   switch (raw.kind) {
-    case "cron":
-      return { kind: "cron", expr: text(raw.expr, "trigger.expr"), tz: text(raw.tz, "trigger.tz") }
+    case "cron": {
+      const trigger = { kind: "cron", expr: text(raw.expr, "trigger.expr"), tz: text(raw.tz, "trigger.tz") } as const
+      const compiled = compileTrigger(trigger)
+      if (compiled.kind === "error" && compiled.reason === "invalid_expression") {
+        invalid("trigger.expr must be a valid five-field cron expression")
+      }
+      return trigger
+    }
     case "once":
       return { kind: "once", at: iso(raw.at, "trigger.at") }
     case "interval":
@@ -87,6 +94,12 @@ function parseTrigger(value: unknown, now: Ms): ScheduleTrigger {
     default:
       return invalid("trigger.kind must be cron, once or interval")
   }
+}
+
+export function parseSchedulePreview(body: unknown, context: ScheduleParseContext): ScheduleTrigger {
+  const raw = record(body, "body")
+  rejectUnknown(raw, ["trigger"])
+  return parseTrigger(raw.trigger, context.now)
 }
 
 function parseTarget(value: unknown, context: ScheduleParseContext): ScheduleTarget {

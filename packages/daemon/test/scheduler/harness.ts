@@ -105,7 +105,7 @@ export async function schedulerRig(options: RigOptions = {}): Promise<SchedulerR
   }
 
   const engine = createRunEngine({
-    db, repos, clock, rng, gateway, git, fs: new FakeFs(root), config,
+    db, repos, clock, rng, gatewayForAgentDir: () => gateway, git, fs: new FakeFs(root), config,
     worktreeRoot: join(root, "worktrees"),
     onError: (error) => errors.push(error),
   })

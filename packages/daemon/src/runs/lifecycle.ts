@@ -2,7 +2,7 @@ import { join } from "node:path"
 
 import type { Repositories } from "../auth/types"
 import { sessionId as toSessionId } from "../core/ids"
-import { GitError, type Clock, type Fs, type Gateway, type Git, type TimerHandle } from "../core/ports"
+import { GitError, type Clock, type Fs, type GatewayFactory, type Git, type TimerHandle } from "../core/ports"
 import type { CancelReason, Ms, Project, Run, RunId, User } from "../core/types"
 import type { AuditDeps } from "./audit"
 import { auditRun } from "./audit"
@@ -36,7 +36,7 @@ export interface CancelResult {
 export interface EngineCore {
   readonly repos: Repositories
   readonly clock: Clock
-  readonly gateway: Gateway
+  readonly gatewayForAgentDir: GatewayFactory
   readonly git: Git
   readonly fs: Fs
   readonly records: RunRecords
@@ -138,7 +138,7 @@ export async function armRun(core: EngineCore, run: Run): Promise<void> {
     ...(file !== null && run.sessionFile === undefined ? { sessionFile: file } : {}),
     ...(run.transcriptBaselineBytes === undefined ? { transcriptBaselineBytes: baseline } : {}),
   })
-  const binding = await core.gateway.bindCompletion({ thread: run.threadId, events: ["completion"] })
+  const binding = await core.gatewayForAgentDir(project.agentDir).bindCompletion({ thread: run.threadId, events: ["completion"] })
   if (binding.kind === "ok") core.records.patch(current, { completionBindingId: binding.value.bindingId })
   else core.report(binding)
   core.requestDispatch()
@@ -163,13 +163,14 @@ function clearTimeout(core: EngineCore, id: RunId): void {
 
 export async function stopAndEnd(core: EngineCore, run: Run, outcome: EndOutcome): Promise<CancelResult> {
   if (run.threadId === undefined) return { run: end(core, run, outcome), uninterruptible: false }
-  const stopped = await stopThread(core.gateway, run.threadId, { graceMs: core.waits.graceMs })
+  const project = requireProject(core, run)
+  const stopped = await stopThread(core.gatewayForAgentDir(project.agentDir), run.threadId, { graceMs: core.waits.graceMs })
   const latest = core.records.require(run.id)
   if (stopped.kind === "unreachable") {
     core.report(new RunStopError(run.id, stopped.detail))
     return { run: core.records.patch(latest, { errorDetail: stopped.detail }), uninterruptible: true }
   }
-  return { run: end(core, latest, outcome, { orphanChildren: orphanChildren(latest, requireProject(core, latest)) }), uninterruptible: false }
+  return { run: end(core, latest, outcome, { orphanChildren: orphanChildren(latest, project) }), uninterruptible: false }
 }
 
 export function loseRun(core: EngineCore, run: Run): Run {
@@ -218,7 +219,12 @@ export async function finishRun(core: EngineCore, id: RunId): Promise<void> {
   }
   const unattended = run.scheduleId !== undefined || run.loopId !== undefined
   if (unattended && !keepThreadOpen && run.threadId !== undefined) {
-    const closed = await core.gateway.close({ thread: run.threadId, graceful: true, waitMs: core.waits.unattendedCloseMs })
+    const project = requireProject(core, run)
+    const closed = await core.gatewayForAgentDir(project.agentDir).close({
+      thread: run.threadId,
+      graceful: true,
+      waitMs: core.waits.unattendedCloseMs,
+    })
     if (closed.kind === "error" || (!closed.value.closed && closed.value.reason !== "not_live")) {
       const detail = closed.kind === "error" ? `${closed.code}: ${closed.message}` : `close answered ${closed.value.reason}`
       core.report(new RunCloseError(id, detail))

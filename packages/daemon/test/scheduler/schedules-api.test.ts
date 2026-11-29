@@ -93,6 +93,7 @@ describe("schedules api", () => {
       ["GET", `/schedules/${id}`], ["PATCH", `/schedules/${id}`], ["DELETE", `/schedules/${id}`], ["POST", `/schedules/${id}/pause`],
       ["POST", `/schedules/${id}/resume`], ["POST", `/schedules/${id}/fire`], ["GET", `/schedules/${id}/preview`],
       ["GET", `/projects/${projectId}/schedules`], ["POST", `/projects/${projectId}/schedules`],
+      ["POST", `/projects/${projectId}/schedules/preview`],
     ] as const) {
       const body = method === "GET" || method === "DELETE" ? undefined : method === "PATCH" ? { revision: 1, name: "x" } : nightly
       expect([method, path, (await call(target, bob, method, path, body)).status]).toEqual([method, path, 404])
@@ -128,6 +129,26 @@ describe("schedules api", () => {
     expect(items.every((item) => String(item.local).endsWith("02:30:00") || item.dstNote === "gap_shifted")).toBe(true)
     expect((await call(target, alice, "GET", `/schedules/${String(schedule.id)}/preview?count=0`)).status).toBe(400)
     expect((await call(target, alice, "GET", `/schedules/${String(schedule.id)}/preview?count=1001`)).status).toBe(400)
+  })
+
+  test("draft preview uses the submitted trigger and rejects malformed cron syntax", async () => {
+    const { target, alice, projectId } = await setup()
+    const preview = await call(target, alice, "POST", `/projects/${projectId}/schedules/preview`, {
+      trigger: { kind: "cron", expr: "0 9 * * *", tz: "America/Los_Angeles" },
+    })
+    expect(preview.status).toBe(200)
+    const items = (await json(preview)).items
+    expect(Array.isArray(items) ? items : []).toHaveLength(10)
+
+    const malformed = await call(target, alice, "POST", `/projects/${projectId}/schedules/preview`, {
+      trigger: { kind: "cron", expr: "not a cron", tz: "America/Los_Angeles" },
+    })
+    const error = await json(malformed)
+    expect([
+      malformed.status,
+      isRecord(error.error) ? error.error.code : undefined,
+      isRecord(error.error) ? error.error.message : undefined,
+    ]).toEqual([400, "invalid_arguments", "trigger.expr must be a valid five-field cron expression"])
   })
 
   test("the preview API shows the Los Angeles spring gap as gap_shifted", async () => {
@@ -174,6 +195,13 @@ describe("schedules api", () => {
     expect((await post({ ...nightly, target: { kind: "run", spec: { prompt: "x", worktree: false } } })).status).toBe(400)
     const loop = await post({ ...nightly, target: { kind: "loop", template: {} } })
     expect([loop.status, await errorCode(loop)]).toEqual([400, "invalid_arguments"])
+    const malformedCron = await post({ ...nightly, trigger: { kind: "cron", expr: "not a cron", tz: "America/Los_Angeles" } })
+    const malformedError = await json(malformedCron)
+    expect([
+      malformedCron.status,
+      isRecord(malformedError.error) ? malformedError.error.code : undefined,
+      isRecord(malformedError.error) ? malformedError.error.message : undefined,
+    ]).toEqual([400, "invalid_arguments", "trigger.expr must be a valid five-field cron expression"])
 
     const errored = await post({ ...nightly, trigger: { kind: "cron", expr: "30 2 * * *", tz: "Mars/Base" } })
     expect(errored.status).toBe(201)

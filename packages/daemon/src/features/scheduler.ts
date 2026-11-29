@@ -33,5 +33,4 @@ export function register(ctx: FeatureContext): void {
   ctx.services.provide(SCHEDULER, scheduler)
   ctx.services.provide(SCHEDULES, service)
   for (const route of scheduleRoutes(ctx)) ctx.addRoute(route)
-  scheduler.start()
 }
