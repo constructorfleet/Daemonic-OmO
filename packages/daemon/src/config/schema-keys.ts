@@ -103,7 +103,7 @@ const ALLOWED_KEYS: Readonly<Record<string, readonly string[]>> = {
     "cliCommandTimeoutMs",
     "gitCommandTimeoutMs",
   ],
-  omo: ["bin", "pluginRoot"],
+  omo: ["bin", "pluginRoot", "passEnv"],
 }
 
 export function collectUnknownKeys(

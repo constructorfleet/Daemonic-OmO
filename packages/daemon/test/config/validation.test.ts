@@ -249,6 +249,12 @@ const CASES: readonly {
     paths: ["omo.pluginRoot"],
     message: "omo.pluginRoot",
   },
+  {
+    name: "omo.passEnv entries must be environment variable names",
+    jsonc: `{ "omo": { "passEnv": ["ZAI_API_KEY", "BAD-NAME"] } }`,
+    paths: ["omo.passEnv"],
+    message: "\"BAD-NAME\" is not an environment variable name",
+  },
 ]
 
 describe("loadConfig validation", () => {

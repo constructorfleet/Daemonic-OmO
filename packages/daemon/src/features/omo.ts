@@ -86,6 +86,7 @@ export function register(ctx: FeatureContext): OmoFeature {
         bin: ctx.config.omo.bin,
         agentDir,
         baseEnv: ctx.env,
+        passEnv: ctx.config.omo.passEnv,
         clock: ctx.clock,
         timeoutMs: ctx.config.limits.omoCommandTimeoutMs,
         stderrTailChars: ctx.config.limits.omoCommandStderrTailChars,

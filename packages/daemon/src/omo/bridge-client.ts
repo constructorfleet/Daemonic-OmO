@@ -81,12 +81,13 @@ export class BridgeClient implements Gateway {
 
   constructor(options: BridgeClientOptions) {
     this.#options = options
-    const env = omoChildEnv(options.baseEnv, options.agentDir)
+    const env = omoChildEnv(options.baseEnv, options.agentDir, options.omo.passEnv)
     this.#packageJson = join(options.omo.pluginRoot, "..", "package.json")
     this.#cli = new OmoCli({
       bin: options.omo.bin,
       agentDir: options.agentDir,
       baseEnv: options.baseEnv,
+      passEnv: options.omo.passEnv,
       clock: options.clock,
       ...(options.commandTimeoutMs === undefined ? {} : { timeoutMs: options.commandTimeoutMs }),
       ...(options.commandStderrTailChars === undefined ? {} : { stderrTailChars: options.commandStderrTailChars }),

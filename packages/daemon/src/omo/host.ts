@@ -21,6 +21,7 @@ export interface OmoCliOptions {
   readonly bin: string
   readonly agentDir: string
   readonly baseEnv: Env
+  readonly passEnv?: readonly string[] | undefined
   readonly clock: Clock
   readonly timeoutMs?: Ms
   readonly stderrTailChars?: number
@@ -43,7 +44,7 @@ export class OmoCli {
 
   constructor(options: OmoCliOptions) {
     this.#options = options
-    this.#env = omoChildEnv(options.baseEnv, options.agentDir)
+    this.#env = omoChildEnv(options.baseEnv, options.agentDir, options.passEnv)
     this.#stderrTailChars = options.stderrTailChars ?? DEFAULT_LIMITS.omoCommandStderrTailChars
   }
 

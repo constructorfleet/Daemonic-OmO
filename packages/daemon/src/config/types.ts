@@ -118,6 +118,11 @@ export interface LimitsConfig {
 export interface OmoConfig {
   readonly bin: string
   readonly pluginRoot: string
+  /**
+   * Daemon environment variable names forwarded to every omo child, such as a provider API key in a container
+   * whose agent dirs have no `auth.json`. They reach every user's omo processes.
+   */
+  readonly passEnv?: readonly string[]
 }
 
 export interface Config {

@@ -120,6 +120,7 @@ export async function inspectDaemon(deps: DoctorDependencies): Promise<DoctorRep
         bin: loaded.config.omo.bin,
         agentDir,
         baseEnv: env,
+        passEnv: loaded.config.omo.passEnv,
         clock,
         timeoutMs: loaded.config.limits.omoCommandTimeoutMs,
         stderrTailChars: loaded.config.limits.omoCommandStderrTailChars,

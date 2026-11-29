@@ -99,7 +99,7 @@ describe("loadConfig defaults", () => {
         cliCommandTimeoutMs: 120_000,
         gitCommandTimeoutMs: 300_000,
       },
-      omo: { bin: TEST_OMO.bin, pluginRoot: TEST_OMO.pluginRoot },
+      omo: { bin: TEST_OMO.bin, pluginRoot: TEST_OMO.pluginRoot, passEnv: [] },
     })
     expect(loaded.config.oidc).toBeUndefined()
     expect(loaded.home.home).toBe(home.home)

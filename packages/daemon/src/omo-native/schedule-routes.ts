@@ -53,7 +53,7 @@ export function scheduleRoutes(ctx: FeatureContext): readonly Route[] {
         const schedules = listOmoSchedules(principal.user.agentDir, { now: ctx.clock.now() })
         if (!schedules.jobs.some((job) => job.id === id)) throw new ApiError("not_found", "schedule not found")
         const command = `omo schedule cancel ${id}`
-        const env = omoChildEnv(process.env, principal.user.agentDir)
+        const env = omoChildEnv(process.env, principal.user.agentDir, ctx.config.omo.passEnv)
         const result = await runCommand({
           cmd: [ctx.config.omo.bin, "schedule", "cancel", id],
           cwd: env.HOME ?? "/",

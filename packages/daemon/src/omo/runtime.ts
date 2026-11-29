@@ -12,13 +12,19 @@ const PRIVATE_RUNTIME_MARKER = "/.omo-daemonic/runtime/"
 /**
  * Builds the environment of every omo child (bridge, `omo daemon run`, `omo host session ...`). PATH drops the
  * daemon's private Bun so omo's launcher never selects it, and gains `~/.bun/bin` and `/opt/homebrew/bin`, the
- * directories omo's own LaunchAgent uses.
+ * directories omo's own LaunchAgent uses. `passEnv` names (`omo.passEnv`) are copied first, so they never
+ * override the allowlisted keys.
  */
-export function omoChildEnv(base: Env, agentDir: string): Readonly<Record<string, string>> {
+export function omoChildEnv(base: Env, agentDir: string, passEnv: readonly string[] = []): Readonly<Record<string, string>> {
+  const passed = Object.fromEntries(passEnv.flatMap((name) => {
+    const value = base[name]
+    return value === undefined ? [] : [[name, value]]
+  }))
   const home = base.HOME ?? homedir()
   const inherited = (base.PATH ?? "").split(delimiter).filter((entry) => entry.length > 0 && !entry.includes(PRIVATE_RUNTIME_MARKER))
   const path = [...new Set([...inherited, join(home, ".bun", "bin"), "/opt/homebrew/bin"])]
   return {
+    ...passed,
     PATH: path.join(delimiter),
     HOME: home,
     USER: base.USER ?? userInfo().username,

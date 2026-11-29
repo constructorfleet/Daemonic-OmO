@@ -7,7 +7,7 @@ import type { CompletionEvent } from "../../src/core/ports"
 import { BRIDGE_BACKOFF_DEFAULTS, BRIDGE_REQUEST_TIMEOUT_MS, type BridgeClient } from "../../src/omo/bridge-client"
 import { OMO_CHILD_ENV_KEYS } from "../../src/omo/runtime"
 import { FakeClock } from "../support/fakes"
-import { bridgeClient, fileContains, PARENT_ENV, stubInstall, value, type StubInstall } from "./support"
+import { bridgeClient, fileContains, PARENT_ENV, STUB_OMO, stubInstall, value, type StubInstall } from "./support"
 
 let install: StubInstall
 let clock: FakeClock
@@ -83,6 +83,20 @@ describe("BridgeClient request/response", () => {
     expect(seen.env.PATH?.split(":")).toContain("/opt/homebrew/bin")
     expect(seen.env.HOME).toBe(PARENT_ENV.HOME)
     expect(seen.options.agentDir).toBe(install.agentDir)
+  })
+
+  test("forwards omo.passEnv names to the bridge child without overriding the allowlisted keys", async () => {
+    await client.stop()
+    client = bridgeClient(install, clock, {
+      omo: { bin: STUB_OMO, pluginRoot: install.pluginRoot, passEnv: ["ODM_PROVIDER_KEY", "HOME", "ODM_UNSET"] },
+      baseEnv: { ...PARENT_ENV, ODM_PROVIDER_KEY: "provider-secret" },
+    })
+    value(await client.list().then(async () => client.ensureHost({ agentDir: install.agentDir })))
+    const seen = JSON.parse(await install.read("stub-env.json")) as { env: Record<string, string> }
+    expect(seen.env.ODM_PROVIDER_KEY).toBe("provider-secret")
+    expect(seen.env.HOME).toBe(PARENT_ENV.HOME)
+    expect(Object.keys(seen.env)).not.toContain("ODM_UNSET")
+    expect(JSON.stringify(seen.env)).not.toContain("leaked-")
   })
 })
 
