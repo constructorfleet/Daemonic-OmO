@@ -52,6 +52,45 @@ export function launchdProbe(platform: NodeJS.Platform, timeoutMs: number): Doct
   })
 }
 
+/**
+ * An agent dir is ready when its `auth.json` providers pass `omo auth`, or, without provider entries, when
+ * `omo.passEnv` forwards at least one set variable (a container's provider key).
+ */
+export function agentDirProbe(
+  name: string,
+  agentDir: string,
+  deps: { readonly fs: Fs; readonly cli: Pick<OmoCli, "authCheck">; readonly forwardedEnv: readonly string[] },
+): DoctorProbe {
+  const { fs, cli, forwardedEnv } = deps
+  const withoutProviders = (reason: string): { readonly ok: boolean; readonly detail: string } => forwardedEnv.length > 0
+    ? { ok: true, detail: `${agentDir}: ${reason}; omo.passEnv forwards ${forwardedEnv.join(", ")}` }
+    : { ok: false, detail: `${agentDir}: ${reason}` }
+  return commandProbe(name, async () => {
+    const status = await fs.stat(agentDir)
+    if (status.kind !== "directory") return { ok: false, detail: `${agentDir} is not a directory` }
+    let authFile
+    try {
+      authFile = await fs.stat(join(agentDir, "auth.json"))
+    } catch (error) {
+      if (error instanceof FsError && error.code === "not_found") return withoutProviders("auth.json has no provider credentials")
+      throw error
+    }
+    if (authFile.kind !== "file") return { ok: false, detail: `${agentDir}: auth.json is not a file` }
+    const auth: unknown = JSON.parse(new TextDecoder().decode(await fs.readFileRange(authFile.path, 0, authFile.size)))
+    if (auth === null || typeof auth !== "object" || Array.isArray(auth)) {
+      return { ok: false, detail: `${agentDir}: auth.json is not a provider map` }
+    }
+    const providers = Object.keys(auth)
+    if (providers.length === 0) return withoutProviders("auth.json has no provider credentials")
+    const results = []
+    for (const provider of providers) results.push({ provider, ...(await cli.authCheck(provider)) })
+    return {
+      ok: results.every(({ ok }) => ok),
+      detail: `${agentDir}: ${results.map(({ provider, ok }) => `${provider} ${ok ? "ready" : "unavailable"}`).join(", ")}`,
+    }
+  })
+}
+
 export async function runDoctor(probes: readonly DoctorProbe[]): Promise<DoctorReport> {
   const checks = await Promise.all(probes.map(async ({ name, run }): Promise<DoctorCheck> => {
     try {
@@ -127,6 +166,7 @@ export async function inspectDaemon(deps: DoctorDependencies): Promise<DoctorRep
       }),
     }
   })
+  const forwardedEnv = (loaded.config.omo.passEnv ?? []).filter((name) => (env[name] ?? "") !== "")
   const first = clients[0]
   probes.push(commandProbe("omo.version", async () => {
     if (first === undefined) return { ok: false, detail: "no agent directory configured" }
@@ -152,34 +192,7 @@ export async function inspectDaemon(deps: DoctorDependencies): Promise<DoctorRep
           ? { ok: listed.value.invalid === 0, detail: `${listed.value.jobs} schedules; ${listed.value.invalid} invalid` }
           : { ok: false, detail: `${listed.code}: ${listed.message}` }
       }),
-      commandProbe(`agentDir.${sub}`, async () => {
-        const status = await fs.stat(agentDir)
-        if (status.kind !== "directory") return { ok: false, detail: `${agentDir} is not a directory` }
-        let authFile
-        try {
-          authFile = await fs.stat(join(agentDir, "auth.json"))
-        } catch (error) {
-          if (error instanceof FsError && error.code === "not_found") {
-            return { ok: false, detail: `${agentDir}: auth.json has no provider credentials` }
-          }
-          throw error
-        }
-        if (authFile.kind !== "file") return { ok: false, detail: `${agentDir}: auth.json is not a file` }
-        const auth: unknown = JSON.parse(new TextDecoder().decode(
-          await fs.readFileRange(authFile.path, 0, authFile.size),
-        ))
-        if (auth === null || typeof auth !== "object" || Array.isArray(auth)) {
-          return { ok: false, detail: `${agentDir}: auth.json is not a provider map` }
-        }
-        const providers = Object.keys(auth)
-        if (providers.length === 0) return { ok: false, detail: `${agentDir}: auth.json has no provider credentials` }
-        const results = []
-        for (const provider of providers) results.push({ provider, ...(await cli.authCheck(provider)) })
-        return {
-          ok: results.every(({ ok }) => ok),
-          detail: `${agentDir}: ${results.map(({ provider, ok }) => `${provider} ${ok ? "ready" : "unavailable"}`).join(", ")}`,
-        }
-      }),
+      agentDirProbe(`agentDir.${sub}`, agentDir, { fs, cli, forwardedEnv }),
     )
   }
   try {

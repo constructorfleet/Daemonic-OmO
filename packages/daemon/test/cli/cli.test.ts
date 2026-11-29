@@ -4,7 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Database } from "bun:sqlite"
 import { runDoctor, renderLaunchAgentPlist } from "../../src/cli/main"
-import { launchdProbe } from "../../src/doctor"
+import { agentDirProbe, launchdProbe } from "../../src/doctor"
+import { SystemFs } from "../../src/cli/system"
 import { waitForReady } from "../../src/cli/readiness"
 import { FakeClock } from "../support/fakes"
 
@@ -82,6 +83,18 @@ describe("daemon CLI", () => {
       ok: true,
       probes: [{ name: "launchd.loaded", ok: true, detail: "not applicable on linux; the service manager supervises serve" }],
     })
+  })
+
+  test("an agent dir without auth.json passes only when omo.passEnv forwards a set variable", async () => {
+    const root = await mkdtemp(join(tmpdir(), "omo-daemonic-agentdir-"))
+    roots.push(root)
+    const cli = { authCheck: async () => ({ ok: true, detail: "unused" }) }
+
+    const forwarded = await runDoctor([agentDirProbe("agentDir.alice", root, { fs: new SystemFs(), cli, forwardedEnv: ["ZAI_API_KEY"] })])
+    const none = await runDoctor([agentDirProbe("agentDir.alice", root, { fs: new SystemFs(), cli, forwardedEnv: [] })])
+
+    expect(forwarded.probes).toEqual([{ name: "agentDir.alice", ok: true, detail: `${root}: auth.json has no provider credentials; omo.passEnv forwards ZAI_API_KEY` }])
+    expect(none.probes).toEqual([{ name: "agentDir.alice", ok: false, detail: `${root}: auth.json has no provider credentials` }])
   })
 
   test("startup readiness uses its configured poll interval and timeout", async () => {
