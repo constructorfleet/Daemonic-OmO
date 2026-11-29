@@ -132,7 +132,8 @@ OMO_CODING_AGENT_DIR="$HOME/.omo-daemonic/agents/user-1" omo auth login
 ```
 
 Provider login stays on the machine; the web app does not collect AI-provider
-credentials. `omo-daemonic user list` shows provisioned identities.
+credentials. `omo-daemonic user list` shows provisioned identities. Administrators
+can also provision users and manage their roles, agent directories, and allowed roots from the Admin page.
 
 ## Security model
 
@@ -196,6 +197,9 @@ below; the documentation test checks that they match.
 | Method | Path |
 | --- | --- |
 | `GET` | `/api/v1/admin/compat` |
+| `GET` | `/api/v1/admin/users` |
+| `POST` | `/api/v1/admin/users` |
+| `PATCH` | `/api/v1/admin/users/:id` |
 | `GET` | `/api/v1/audit` |
 | `GET` | `/api/v1/dag-library` |
 | `GET` | `/api/v1/docs/:docId` |
@@ -210,6 +214,8 @@ below; the documentation test checks that they match.
 | `GET` | `/api/v1/loops/:id` |
 | `POST` | `/api/v1/loops/:id/cancel` |
 | `GET` | `/api/v1/me` |
+| `GET` | `/api/v1/me/settings` |
+| `PATCH` | `/api/v1/me/settings` |
 | `GET` | `/api/v1/omo/schedules` |
 | `POST` | `/api/v1/omo/schedules/:id/cancel` |
 | `GET` | `/api/v1/projects` |

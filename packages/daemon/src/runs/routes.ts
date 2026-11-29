@@ -75,8 +75,8 @@ export function runRoutes(ctx: FeatureContext): readonly Route[] {
         if (worktree && !await ctx.git.isRepo(project.cwd)) {
           throw new ApiError("invalid_arguments", "worktree runs need a git project", { cwd: project.cwd })
         }
-        const model = input.model ?? project.settings.defaultModel
-        const thinking = input.reasoning ?? project.settings.defaultReasoning
+        const model = input.model ?? project.settings.defaultModel ?? owner?.settings.defaultModel
+        const thinking = input.reasoning ?? project.settings.defaultReasoning ?? owner?.settings.defaultReasoning
         const spec: RunSpec = {
           prompt: input.prompt,
           timeoutMs: input.timeoutMs ?? Math.min(owner?.settings.runTimeoutMs ?? ctx.config.defaults.runTimeoutMs, ctx.config.hardCaps.runTimeoutMs),

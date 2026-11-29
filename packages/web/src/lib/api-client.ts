@@ -9,6 +9,8 @@ import {
   requiredInteger,
   requiredString,
 } from "./api-model"
+import { createAdminApi } from "./admin-api"
+import { createSettingsApi } from "./settings-api"
 import { createAutomationApi } from "./automation-api"
 import type {
   ApiErrorCode,
@@ -111,6 +113,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     })
   }
 
+  const settingsApi = createSettingsApi({ request, json, csrfHeaders })
+  const adminApi = createAdminApi({ request, json, csrfHeaders })
   const runClient = createRunClient({ request, json, csrfHeaders })
 
   const client = {
@@ -118,19 +122,6 @@ export function createApiClient(options: ApiClientOptions = {}) {
       if (currentUser !== null) return currentUser
       currentUser = parseMe(await json(await request("/api/v1/me")))
       return currentUser
-    },
-
-    async updateUserSettings(input: { readonly readBytes: number }): Promise<{ readonly readBytes: number }> {
-      const headers = await csrfHeaders()
-      const value = await json(await request("/api/v1/me/settings", {
-        method: "PATCH",
-        headers,
-        body: JSON.stringify(input),
-      }))
-      if (!isRecord(value) || typeof value["readBytes"] !== "number" || !Number.isSafeInteger(value["readBytes"])) {
-        throw new TypeError("API user settings must include integer readBytes")
-      }
-      return { readBytes: value["readBytes"] }
     },
 
     async health(): Promise<{ readonly version: string; readonly headSeq: number; readonly omo: unknown }> {
@@ -231,6 +222,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     },
 
     automation: createAutomationApi({ request, json, csrfHeaders }),
+    ...settingsApi,
+    ...adminApi,
     ...runClient,
 
     async createProject(input: { readonly cwd: string; readonly name?: string }): Promise<Project> {

@@ -45,7 +45,7 @@ Use the platform sans-serif stack. Text utilities map to the semantic scale in `
 
 Spacing follows a 4 px scale. The desktop shell uses a fixed side navigation and a bounded main scroll region. At compact widths, navigation moves above the content as a two-column grid and the document is the only vertical scroll owner.
 
-Layout: Application shell - stable navigation beside a changing page, with header status/actions stacking when the workspace cannot hold both in one row -> fixed-sidenav-shell (https://github.com/changeroa/StyleGallery/blob/main/patterns/viewport-shell/fixed-sidenav-shell.md); scroll owner: `main.workspace__content` on wide screens and `document` on compact screens; anti-patterns: no horizontal document overflow, no nested same-direction scroll regions, no visual ordering that differs from DOM order.
+Layout: Application shell - stable navigation beside a changing page, with header status/actions stacking when the workspace cannot hold both in one row -> fixed-sidenav-shell (https://github.com/changeroa/StyleGallery/blob/main/patterns/viewport-shell/fixed-sidenav-shell.md); scroll owners: `main.workspace__content` on wide screens, `primary-nav` only when links exceed the sidebar height, and `document` on compact screens; anti-patterns: no horizontal document overflow, no nested same-direction scroll regions, no visual ordering that differs from DOM order.
 
 Layout: Projects list - registered and discovered project rows in one reading column -> fixed-sidenav-shell; scroll owner: `main.workspace__content` on wide screens and `document` on compact screens; anti-patterns: no nested same-direction scroll regions, task rows stay inside their project row, no card nesting.
 
@@ -76,6 +76,10 @@ Layout: Runs - filterable run table with an inline selected-run detail -> fixed-
 Layout: Audit - action history with filters above a readable event list -> fixed-sidenav-shell; scroll owner: `main.workspace__content` on wide screens and `document` on compact screens; anti-patterns: no hidden actor or action values, no admin user filter for members.
 
 Layout: Transcript controls - composer and thread actions grouped with the selected transcript -> fixed-sidenav-shell; scroll owner: transcript region on wide screens and `document` on compact screens; the close confirmation owns its content scroll and locks page scrolling while open; anti-patterns: unsupported controls stay disabled with their reason available as a tooltip.
+
+Layout: Settings - one stacked form for the signed-in user's defaults -> fixed-sidenav-shell; scroll owner: `main.workspace__content` on wide screens and `document` on compact screens; anti-patterns: no nested form scroller, no hidden limits or settings.
+
+Layout: Admin - user table and provisioning form in one reading column, with compatibility checks below -> fixed-sidenav-shell; scroll owner: `main.workspace__content` on wide screens and `document` on compact screens; anti-patterns: no credential values, no nested table scroller, no destructive action without confirmation.
 
 ## 4. Components
 
@@ -208,6 +212,14 @@ Todo 23 adds `RunLauncher` (form state and API-confirmed submission), `RunList` 
 - Information priorities: runs the action will cancel; spawn hold state; release action while held.
 - Left out on purpose: hidden target scope or a launchable state while a hold is active.
 - Required content: header control; confirmation listing affected runs; server-confirmed hold state; a `[data-testid=kill-switch-release]` Release button while held.
+
+## 5.17 Screen brief: Settings and Admin
+
+- Settings primary action: Save settings. Priorities: read and run defaults; loop budgets and policies; timezone. Left out: system hard-cap editing.
+- Settings required content: run concurrency and timeout, observer read budget, loop defaults, overlap and misfire policies, model, reasoning, timezone, save feedback.
+- Admin primary action: Provision user. Priorities: account identity and role; agent directory and provider readiness; compatibility checks. Left out: provider credentials and unrelated daemon metrics.
+- Admin required content: users table with email, role, agent directory, provider readiness and last login; provisioning fields for issuer, subject, email and agent directory; role and allowed-roots editing; confirmed agent-directory change with the machine-side `OMO_CODING_AGENT_DIR="<dir>" omo auth login` instruction; compatibility report table.
+- Reusable primitives: stacked labeled form controls with idle, submitting, success and error states; data table with loading, empty and error states; confirmation dialog with cancel, confirm, Escape dismissal and focus return.
 
 ## 6. Interaction and accessibility
 

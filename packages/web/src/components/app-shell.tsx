@@ -10,6 +10,7 @@ const NAVIGATION = [
   { label: "Loops", href: "/loops" },
   { label: "Runs", href: "/runs" },
   { label: "Audit", href: "/audit" },
+  { label: "Settings", href: "/settings" },
   { label: "Admin", href: "/admin" },
 ] as const
 const api = createApiClient()

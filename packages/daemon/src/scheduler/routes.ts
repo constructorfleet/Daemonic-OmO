@@ -36,8 +36,15 @@ export function scheduleRoutes(ctx: FeatureContext): readonly Route[] {
       now: ctx.clock.now(),
       maxTimeoutMs: ctx.config.hardCaps.runTimeoutMs,
       defaultTimeoutMs: Math.min(owner?.settings.runTimeoutMs ?? ctx.config.defaults.runTimeoutMs, ctx.config.hardCaps.runTimeoutMs),
-      ...(project.settings.defaultModel === undefined ? {} : { defaultModel: project.settings.defaultModel }),
-      ...(project.settings.defaultReasoning === undefined ? {} : { defaultReasoning: project.settings.defaultReasoning }),
+      ...(project.settings.defaultModel === undefined
+        ? owner?.settings.defaultModel === undefined ? {} : { defaultModel: owner.settings.defaultModel }
+        : { defaultModel: project.settings.defaultModel }),
+      ...(project.settings.defaultReasoning === undefined
+        ? owner?.settings.defaultReasoning === undefined ? {} : { defaultReasoning: owner.settings.defaultReasoning }
+        : { defaultReasoning: project.settings.defaultReasoning }),
+      ...(owner?.settings.defaultOverlap === undefined ? {} : { defaultOverlap: owner.settings.defaultOverlap }),
+      ...(owner?.settings.defaultMisfire === undefined ? {} : { defaultMisfire: owner.settings.defaultMisfire }),
+      ...(owner?.settings.timezone === undefined ? {} : { defaultTimezone: owner.settings.timezone }),
       loops: ctx.services.get(LOOP_LAUNCHER),
       actor,
       project,

@@ -126,6 +126,8 @@
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
+    min-block-size: 0;
+    overflow-y: auto;
   }
 
   .sidebar-note {

@@ -4,7 +4,9 @@ import {
   MISFIRE_POLICIES,
   OVERLAP_POLICIES,
   type Iso,
+  type MisfirePolicy,
   type Ms,
+  type OverlapPolicy,
   type ScheduleTarget,
   type ScheduleTrigger,
   type ThinkingLevel,
@@ -30,6 +32,9 @@ export interface ScheduleParseContext {
   readonly defaultTimeoutMs: number
   readonly defaultModel?: string
   readonly defaultReasoning?: ThinkingLevel
+  readonly defaultOverlap?: OverlapPolicy
+  readonly defaultMisfire?: MisfirePolicy
+  readonly defaultTimezone?: string
   readonly loops: LoopLauncher | undefined
   readonly actor: User
   readonly project: Project
@@ -72,11 +77,15 @@ function oneOf<T extends string>(value: unknown, label: string, options: readonl
 }
 
 /** Reject malformed cron syntax here; a valid expression with an unknown zone is stored as `errored` at placement. */
-function parseTrigger(value: unknown, now: Ms): ScheduleTrigger {
+function parseTrigger(value: unknown, now: Ms, defaultTimezone?: string): ScheduleTrigger {
   const raw = record(value, "trigger")
   switch (raw.kind) {
     case "cron": {
-      const trigger = { kind: "cron", expr: text(raw.expr, "trigger.expr"), tz: text(raw.tz, "trigger.tz") } as const
+      const trigger = {
+        kind: "cron",
+        expr: text(raw.expr, "trigger.expr"),
+        tz: text(raw.tz ?? defaultTimezone, "trigger.tz"),
+      } as const
       const compiled = compileTrigger(trigger)
       if (compiled.kind === "error" && compiled.reason === "invalid_expression") {
         invalid("trigger.expr must be a valid five-field cron expression")
@@ -99,7 +108,7 @@ function parseTrigger(value: unknown, now: Ms): ScheduleTrigger {
 export function parseSchedulePreview(body: unknown, context: ScheduleParseContext): ScheduleTrigger {
   const raw = record(body, "body")
   rejectUnknown(raw, ["trigger"])
-  return parseTrigger(raw.trigger, context.now)
+  return parseTrigger(raw.trigger, context.now, context.defaultTimezone)
 }
 
 function parseTarget(value: unknown, context: ScheduleParseContext): ScheduleTarget {
@@ -144,9 +153,13 @@ export function parseScheduleCreate(body: unknown, context: ScheduleParseContext
   rejectUnknown(raw, CREATE_FIELDS)
   return {
     name: text(raw.name, "name"),
-    trigger: parseTrigger(raw.trigger, context.now),
+    trigger: parseTrigger(raw.trigger, context.now, context.defaultTimezone),
     target: parseTarget(raw.target, context),
     ...parsePolicies(raw),
+    ...(raw.overlap === undefined && context.defaultOverlap !== undefined
+      ? { overlap: context.defaultOverlap } : {}),
+    ...(raw.misfire === undefined && context.defaultMisfire !== undefined
+      ? { misfire: context.defaultMisfire } : {}),
     ...(raw.endAt === undefined ? {} : { endAt: iso(raw.endAt, "endAt") }),
     ...(raw.maxFires === undefined ? {} : { maxFires: integer(raw.maxFires, "maxFires", 1) }),
   }
@@ -159,7 +172,7 @@ export function parseSchedulePatch(body: unknown, context: ScheduleParseContext)
   return {
     revision: integer(raw.revision, "revision", 1),
     ...(raw.name === undefined ? {} : { name: text(raw.name, "name") }),
-    ...(raw.trigger === undefined ? {} : { trigger: parseTrigger(raw.trigger, context.now) }),
+    ...(raw.trigger === undefined ? {} : { trigger: parseTrigger(raw.trigger, context.now, context.defaultTimezone) }),
     ...(raw.target === undefined ? {} : { target: parseTarget(raw.target, context) }),
     ...parsePolicies(raw),
     ...(raw.endAt === undefined ? {} : { endAt: raw.endAt === null ? null : iso(raw.endAt, "endAt") }),

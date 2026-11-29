@@ -77,6 +77,11 @@ export interface UserSettings {
   readonly loopBackoffFactor?: number
   readonly loopBackoffMaxMs?: number
   readonly loopCarryForwardBytes?: number
+  readonly defaultOverlap?: OverlapPolicy
+  readonly defaultMisfire?: MisfirePolicy
+  readonly defaultModel?: string
+  readonly defaultReasoning?: ThinkingLevel
+  readonly timezone?: string
 }
 
 export interface User {

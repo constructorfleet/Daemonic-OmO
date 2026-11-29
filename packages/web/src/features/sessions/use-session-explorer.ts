@@ -7,6 +7,7 @@ import { PROJECTS_QUERY_KEY, createStreamStore } from "../../lib/stream"
 import { identifyProjects, transcriptDocumentId } from "./session-model"
 import { useSessionLink } from "./use-session-link"
 import type { SessionFilter } from "./session-tree"
+import { useUserSettings } from "./use-user-settings"
 import { applyTranscriptFrame, parseTranscriptState, prependTranscriptPage } from "../transcript/model"
 import type { TranscriptState } from "../transcript/model"
 
@@ -26,7 +27,6 @@ export function useSessionExplorer(searchProjectId?: string, searchSessionId?: s
   const [paused, setPaused] = useState(false)
   const [followLatest, setFollowLatest] = useState(true)
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [readBudget, setReadBudget] = useState(4_194_304)
   const [actionError, setActionError] = useState<string | null>(null)
   const [transcript, setTranscript] = useState<TranscriptState | null>(null)
   const transcriptRef = useRef<TranscriptState | null>(null)
@@ -43,11 +43,7 @@ export function useSessionExplorer(searchProjectId?: string, searchSessionId?: s
     queryFn: async () => {
       const identity = await api.me()
       const result = await api.listProjects(true, identity.role === "admin" ? identity.user.id : undefined)
-      return {
-        ...result,
-        projects: await identifyProjects(result.items),
-        ...(identity.user.settings?.readBytes === undefined ? {} : { defaultReadBytes: identity.user.settings.readBytes }),
-      }
+      return { ...result, projects: await identifyProjects(result.items) }
     },
     staleTime: Infinity,
   })
@@ -105,6 +101,9 @@ export function useSessionExplorer(searchProjectId?: string, searchSessionId?: s
     enabled: transcriptId !== null,
     staleTime: Infinity,
   })
+  const userSettings = useUserSettings(setActionError, async () => {
+    if (transcriptId !== null) setTranscript(parseTranscriptState(await api.getDocument(transcriptId)))
+  })
 
   useEffect(() => {
     if (projects.data === undefined) return
@@ -114,9 +113,6 @@ export function useSessionExplorer(searchProjectId?: string, searchSessionId?: s
   useEffect(() => {
     if (projectId === null && projects.data?.projects[0] !== undefined) setProjectId(projects.data.projects[0].id)
   }, [projectId, projects.data])
-  useEffect(() => {
-    if (projects.data?.defaultReadBytes !== undefined) setReadBudget(projects.data.defaultReadBytes)
-  }, [projects.data?.defaultReadBytes])
   useEffect(() => {
     if (taskDocId === null || taskDocument.data === undefined) return
     void stream.subscribeDoc({ docId: taskDocId, epoch: taskDocument.data.epoch, rev: taskDocument.data.rev })
@@ -211,17 +207,6 @@ export function useSessionExplorer(searchProjectId?: string, searchSessionId?: s
     }
   }
 
-  async function updateReadBudget(readBytes: number): Promise<void> {
-    setActionError(null)
-    try {
-      const settings = await api.updateUserSettings({ readBytes })
-      setReadBudget(settings.readBytes)
-      if (transcriptId !== null) setTranscript(parseTranscriptState(await api.getDocument(transcriptId)))
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Read budget could not be saved")
-    }
-  }
-
   function togglePause(): void {
     if (paused) void refresh()
     setPaused(!paused)
@@ -255,8 +240,8 @@ export function useSessionExplorer(searchProjectId?: string, searchSessionId?: s
     togglePause,
     followLatest,
     setFollowLatest,
-    readBudget,
-    updateReadBudget,
+    readBudget: userSettings.readBudget,
+    updateReadBudget: userSettings.updateReadBudget,
     actionError,
     setActionError,
     transcript: activeTranscript,

@@ -7,6 +7,7 @@ import { threadId } from "../../src/core/ids"
 import type { ThreadState } from "../../src/core/ports"
 import { FakeClock, FakeGateway } from "./fakes"
 import type { CreateGate } from "./e2e-gateway"
+import type { MockIdp } from "../auth/mock-idp"
 
 const THREAD_STATES: readonly ThreadState[] = ["running", "idle", "inactive"]
 
@@ -27,9 +28,33 @@ function controlRouter(target: {
   readonly createGate: CreateGate
   readonly agentDir: string
   readonly app: App
+  readonly idp: MockIdp
 }): Router {
   const router = new Router()
   const read = async (request: Request): Promise<Record<string, unknown>> => bodyRecord(await request.json())
+  router.add({
+    method: "POST",
+    path: "/__test/identity",
+    handle: async (request) => {
+      const { sub, email, name } = await read(request)
+      if (typeof sub !== "string" || sub.trim().length === 0) {
+        throw new ApiError("invalid_arguments", "sub must be a non-empty string")
+      }
+      if (email !== undefined && typeof email !== "string") {
+        throw new ApiError("invalid_arguments", "email must be a string")
+      }
+      if (name !== undefined && typeof name !== "string") {
+        throw new ApiError("invalid_arguments", "name must be a string")
+      }
+      target.idp.identity = {
+        sub,
+        email: typeof email === "string" ? email : `${sub}@example.test`,
+        email_verified: true,
+        name: typeof name === "string" ? name : sub,
+      }
+      return new Response(null, { status: 204 })
+    },
+  })
   router.add({
     method: "POST",
     path: "/__test/stream/close",
@@ -157,6 +182,7 @@ export function createE2eControlHandler(target: {
   readonly createGate: CreateGate
   readonly agentDir: string
   readonly app: App
+  readonly idp: MockIdp
 }): (request: Request) => Promise<Response> {
   const router = controlRouter(target)
   return async (request) => {

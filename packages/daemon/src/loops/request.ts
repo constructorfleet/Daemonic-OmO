@@ -118,15 +118,13 @@ export function parseLoopTemplate(body: unknown, context: LoopParseContext): Loo
   const selectedTimeout = timeoutMs === undefined
     ? limits.runTimeoutMs
     : integer(timeoutMs, "timeoutMs", 1, context.config.hardCaps.runTimeoutMs)
+  const selectedModel = typeof model === "string" ? model : context.project.settings.defaultModel ?? context.ownerSettings.defaultModel
+  const selectedReasoning = level ?? context.project.settings.defaultReasoning ?? context.ownerSettings.defaultReasoning
   const spec: RunSpec = {
     prompt,
     timeoutMs: selectedTimeout,
-    ...(typeof model === "string" ? { model } : context.project.settings.defaultModel === undefined ? {} : { model: context.project.settings.defaultModel }),
-    ...(level !== undefined
-      ? { thinking: level }
-      : context.project.settings.defaultReasoning === undefined
-        ? {}
-        : { thinking: context.project.settings.defaultReasoning }),
+    ...(selectedModel === undefined ? {} : { model: selectedModel }),
+    ...(selectedReasoning === undefined ? {} : { thinking: selectedReasoning }),
   }
   const maxIterations = integer(
     raw.maxIterations ?? limits.maxIterations,

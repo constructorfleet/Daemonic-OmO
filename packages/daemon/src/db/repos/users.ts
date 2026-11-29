@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite"
 import { parseUlid } from "../../core/ids"
+import { MISFIRE_POLICIES, OVERLAP_POLICIES, THINKING_LEVELS } from "../../core/types"
 import type { User, UserRole, UserSettings } from "../../core/types"
 import type { EventLedger } from "../ledger"
 import { RepositoryDataError } from "./errors"
@@ -40,6 +41,9 @@ function parseAllowedRoots(value: string): readonly string[] {
 
 function parseSettings(value: string): UserSettings {
   const settings = parseRecord(value, "user")
+  const defaultOverlap = OVERLAP_POLICIES.find((candidate) => candidate === settings.defaultOverlap)
+  const defaultMisfire = MISFIRE_POLICIES.find((candidate) => candidate === settings.defaultMisfire)
+  const defaultReasoning = THINKING_LEVELS.find((candidate) => candidate === settings.defaultReasoning)
   const keys = [
     "maxRunning",
     "maxRunningPerProject",
@@ -54,12 +58,38 @@ function parseSettings(value: string): UserSettings {
     "loopBackoffFactor",
     "loopBackoffMaxMs",
     "loopCarryForwardBytes",
+    "defaultOverlap",
+    "defaultMisfire",
+    "defaultModel",
+    "defaultReasoning",
+    "timezone",
   ] as const
-  for (const key of keys) {
+  if (Object.keys(settings).some((key) => !keys.some((candidate) => candidate === key))) {
+    throw new RepositoryDataError("user")
+  }
+  for (const key of [
+    "maxRunning",
+    "maxRunningPerProject",
+    "runTimeoutMs",
+    "readBytes",
+    "loopMaxIterations",
+    "loopMaxWallMs",
+    "loopMaxConsecutiveFailures",
+    "loopCheckTimeoutMs",
+    "loopCadenceMs",
+    "loopBackoffInitialMs",
+    "loopBackoffFactor",
+    "loopBackoffMaxMs",
+    "loopCarryForwardBytes",
+  ] as const) {
     const setting = settings[key]
     if (setting !== undefined && typeof setting !== "number") throw new RepositoryDataError("user")
   }
   for (const key of [
+    "maxRunning",
+    "maxRunningPerProject",
+    "runTimeoutMs",
+    "readBytes",
     "loopMaxIterations",
     "loopMaxWallMs",
     "loopMaxConsecutiveFailures",
@@ -70,14 +100,28 @@ function parseSettings(value: string): UserSettings {
     "loopCarryForwardBytes",
   ] as const) {
     const setting = settings[key]
-    const minimum = key === "loopCadenceMs" || key === "loopBackoffInitialMs" ||
-      key === "loopBackoffMaxMs" || key === "loopCarryForwardBytes" ? 0 : 1
+    const minimum = key === "loopCadenceMs" || key === "loopCarryForwardBytes" ? 0 : 1
     if (setting !== undefined && (typeof setting !== "number" || !Number.isSafeInteger(setting) || setting < minimum)) {
       throw new RepositoryDataError("user")
     }
   }
   if (settings.loopBackoffFactor !== undefined && (typeof settings.loopBackoffFactor !== "number" ||
     !Number.isFinite(settings.loopBackoffFactor) || settings.loopBackoffFactor < 1)) {
+    throw new RepositoryDataError("user")
+  }
+  if (settings.defaultOverlap !== undefined && !OVERLAP_POLICIES.some((value) => value === settings.defaultOverlap)) {
+    throw new RepositoryDataError("user")
+  }
+  if (settings.defaultMisfire !== undefined && !MISFIRE_POLICIES.some((value) => value === settings.defaultMisfire)) {
+    throw new RepositoryDataError("user")
+  }
+  if (settings.defaultModel !== undefined && (typeof settings.defaultModel !== "string" || settings.defaultModel.length === 0)) {
+    throw new RepositoryDataError("user")
+  }
+  if (settings.defaultReasoning !== undefined && !THINKING_LEVELS.some((value) => value === settings.defaultReasoning)) {
+    throw new RepositoryDataError("user")
+  }
+  if (settings.timezone !== undefined && (typeof settings.timezone !== "string" || settings.timezone.length === 0)) {
     throw new RepositoryDataError("user")
   }
   return {
@@ -99,6 +143,11 @@ function parseSettings(value: string): UserSettings {
     ...(typeof settings.loopBackoffMaxMs === "number" ? { loopBackoffMaxMs: settings.loopBackoffMaxMs } : {}),
     ...(typeof settings.loopCarryForwardBytes === "number"
       ? { loopCarryForwardBytes: settings.loopCarryForwardBytes } : {}),
+    ...(defaultOverlap === undefined ? {} : { defaultOverlap }),
+    ...(defaultMisfire === undefined ? {} : { defaultMisfire }),
+    ...(typeof settings.defaultModel === "string" ? { defaultModel: settings.defaultModel } : {}),
+    ...(defaultReasoning === undefined ? {} : { defaultReasoning }),
+    ...(typeof settings.timezone === "string" ? { timezone: settings.timezone } : {}),
   }
 }
 

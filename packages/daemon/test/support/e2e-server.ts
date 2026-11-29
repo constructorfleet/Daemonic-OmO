@@ -127,7 +127,7 @@ export async function startE2eServer(options: E2eServerOptions = {}): Promise<E2
     })
     app = created
     await created.start()
-    const control = controlsEnabled ? createE2eControlHandler({ clock, gateway, createGate, agentDir, app: created }) : null
+    const control = controlsEnabled ? createE2eControlHandler({ clock, gateway, createGate, agentDir, app: created, idp }) : null
     handler = (request, bunServer) => control !== null && new URL(request.url).pathname.startsWith("/__test/")
       ? control(request)
       : created.fetch(request, bunServer)

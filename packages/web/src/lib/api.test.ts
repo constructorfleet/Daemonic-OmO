@@ -116,14 +116,31 @@ describe("web API client", () => {
             csrfToken: "csrf-1",
           })
         }
-        return Response.json({ readBytes: 65_536 })
+        return Response.json({
+          maxRunning: 3,
+          maxRunningPerProject: 1,
+          runTimeoutMs: 7_200_000,
+          readBytes: 65_536,
+          loopMaxIterations: 10,
+          loopMaxWallMs: 14_400_000,
+          loopMaxConsecutiveFailures: 3,
+          loopCheckTimeoutMs: 600_000,
+          loopCadenceMs: 0,
+          loopBackoffInitialMs: 1_000,
+          loopBackoffFactor: 2,
+          loopBackoffMaxMs: 60_000,
+          loopCarryForwardBytes: 8_192,
+          defaultOverlap: "skip",
+          defaultMisfire: "fire_once",
+          timezone: "UTC",
+        })
       },
       redirect: () => {},
     })
 
     const settings = await client.updateUserSettings({ readBytes: 131_072 })
 
-    expect(settings).toEqual({ readBytes: 65_536 })
+    expect(settings.readBytes).toBe(65_536)
     expect(requests[1]?.url).toBe("/api/v1/me/settings")
     expect(requests[1]?.init?.method).toBe("PATCH")
     expect(requests[1]?.init?.body).toBe(JSON.stringify({ readBytes: 131_072 }))
