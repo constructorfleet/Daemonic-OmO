@@ -112,6 +112,7 @@ export function ThreadControls({ thread, projectId, threadInfo, api = defaultApi
       setStatus(message)
       onStatusChange?.(message)
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(errorText(cause))
     } finally {
       setBusy(false)
@@ -136,6 +137,7 @@ export function ThreadControls({ thread, projectId, threadInfo, api = defaultApi
       onStatusChange?.(message)
       formElement.reset()
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(errorText(cause))
     } finally {
       setBusy(false)

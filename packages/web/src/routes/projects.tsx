@@ -93,6 +93,7 @@ export function ProjectsPage({ api = defaultApi, eventSourceFactory }: ProjectsP
       setStatus(`${created.name} registered`)
       return true
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setActionError(errorMessage(cause))
       return false
     }

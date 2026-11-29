@@ -47,6 +47,7 @@ export function RunDetail({ run: initialRun, api = defaultApi }: RunDetailProps)
       queryClient.setQueryData(["run", updated.id], updated)
       queryClient.invalidateQueries({ queryKey: ["runs"] })
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(errorText(cause))
     } finally {
       setBusy(false)

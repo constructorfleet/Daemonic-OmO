@@ -69,6 +69,7 @@ export function LoopForm({ projectId, api, onCreated }: LoopFormProps) {
       const loop = await api.createLoop(projectId, loopInput(new FormData(event.currentTarget)))
       onCreated(loop)
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(errorMessage(cause))
     } finally {
       setSaving(false)

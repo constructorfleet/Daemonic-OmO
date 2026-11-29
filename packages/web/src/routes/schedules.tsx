@@ -121,6 +121,7 @@ function SchedulesPage() {
         queryClient.invalidateQueries({ queryKey: ["schedule-preview", scheduleId] }),
       ])
     } catch (error) {
+      if (!(error instanceof Error)) throw error
       setActionError(errorMessage(error))
     }
   }

@@ -41,6 +41,7 @@ function OmoScheduleRow({ schedule, primary, onCancel }: { readonly schedule: Om
       await api.automation.cancelOmoSchedule(schedule.id)
       onCancel(schedule)
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(cause)
     }
   }
@@ -51,6 +52,7 @@ function OmoScheduleRow({ schedule, primary, onCancel }: { readonly schedule: Om
       await navigator.clipboard.writeText(command)
       setCopyStatus("Command copied")
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setCopyStatus(errorMessage(cause))
     }
   }

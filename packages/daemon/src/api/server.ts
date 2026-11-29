@@ -62,6 +62,7 @@ export function createHttpHandler(deps: HttpHandlerDeps): FetchHandler {
     try {
       response = await dispatch(request, peer)
     } catch (error) {
+      if (!(error instanceof Error)) throw error
       response = boundaryError(error)
     }
     // Bun closes connections idle past idleTimeout; an SSE stream is idle between frames.

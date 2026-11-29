@@ -58,7 +58,8 @@ class Child {
     try {
       this.proc.stdin.write(`${JSON.stringify({ id, method, args })}\n`)
       this.proc.stdin.flush()
-    } catch {
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
       // The child is gone; its exit handler answers this request with bridge_restarted.
     }
     return { id, answer }
@@ -213,7 +214,8 @@ export class BridgeProcess {
     const kill = clock.setTimer(clock.now() + this.#options.stopGraceMs, () => child.proc.kill("SIGKILL"))
     try {
       child.proc.stdin.end()
-    } catch {
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
       // stdin is already closed because the child is exiting; awaiting `exited` below covers it.
     }
     await child.proc.exited

@@ -87,6 +87,7 @@ export function RunLauncher({ project, api = defaultApi, held = false }: RunLaun
         current === undefined ? [run] : [run, ...current.filter((item) => item.id !== run.id)])
       setCreatedId(run.id)
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(errorText(cause))
     } finally {
       setBusy(false)

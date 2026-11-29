@@ -52,6 +52,7 @@ async function ensureSecret(path: string, rng: Rng): Promise<string> {
   try {
     await writeFile(path, `${value}\n`, { mode: 0o600, flag: "wx" })
   } catch (error) {
+    if (!(error instanceof Error)) throw error
     if (errorCode(error) !== "EEXIST") throw secretsError(path, error)
     const raced = await readSecret(path)
     if (raced !== null) {
@@ -69,6 +70,7 @@ async function readSecret(path: string): Promise<string | null> {
     const text = (await readFile(path, "utf8")).trim()
     return text.length > 0 ? text : null
   } catch (error) {
+    if (!(error instanceof Error)) throw error
     if (errorCode(error) === "ENOENT") return null
     throw secretsError(path, error)
   }
@@ -78,6 +80,7 @@ async function tighten(path: string): Promise<void> {
   try {
     await chmod(path, 0o600)
   } catch (error) {
+    if (!(error instanceof Error)) throw error
     throw secretsError(path, error)
   }
 }

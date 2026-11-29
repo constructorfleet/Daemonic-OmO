@@ -79,6 +79,7 @@ export function KillSwitch({ api = defaultApi }: KillSwitchProps) {
       await queryClient.invalidateQueries({ queryKey: ["runs"] })
       setConfirming(false)
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(errorText(cause))
     } finally {
       setBusy(false)
@@ -92,6 +93,7 @@ export function KillSwitch({ api = defaultApi }: KillSwitchProps) {
       await api.releaseKillSwitch()
       await queryClient.invalidateQueries({ queryKey: ["kill-switch"] })
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(errorText(cause))
     } finally {
       setBusy(false)

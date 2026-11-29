@@ -77,7 +77,8 @@ export function readTaskActivity(stateDir: string, taskId: string, maxBytes = AC
       if (typeof message !== "string") continue
       const normalized = normalizeActivity(message)
       if (normalized !== undefined) activity = normalized
-    } catch {
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
       // A tail can start mid-record; ignore the torn line and keep the rest.
     }
   }

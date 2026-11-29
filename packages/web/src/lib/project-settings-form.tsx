@@ -97,6 +97,7 @@ export function ProjectSettingsForm({ project, api, onSaved, onCancel }: Project
       setSaved(true)
       setError(null)
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       setError(errorMessage(cause))
     }
   }

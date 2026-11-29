@@ -917,7 +917,9 @@ function projectTerminalsPane(
   } else {
     let shown = 0
     for (let index = 0; index < items.length; index += 1) {
-      const block = terminalBlock(items[index]!, width, now, stale)
+      const item = items[index]
+      if (item === undefined) continue
+      const block = terminalBlock(item, width, now, stale)
       const reserve = index < items.length - 1 ? 1 : 0
       const room = limit - rows.length - reserve
       if (block.length <= room) {

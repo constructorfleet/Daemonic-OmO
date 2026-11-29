@@ -63,12 +63,14 @@ async function inspectDirectory(input: string): Promise<string> {
   try {
     real = await realpath(absolute)
   } catch (error) {
+    if (!(error instanceof Error)) throw error
     throw directoryError(input, error)
   }
   let entry: Awaited<ReturnType<typeof stat>>
   try {
     entry = await stat(real)
   } catch (error) {
+    if (!(error instanceof Error)) throw error
     throw directoryError(input, error)
   }
   if (!entry.isDirectory()) {
@@ -81,6 +83,7 @@ async function inspectDirectory(input: string): Promise<string> {
     await access(real, constants.R_OK)
     await readdir(real)
   } catch (error) {
+    if (!(error instanceof Error)) throw error
     throw directoryError(input, error)
   }
   return real

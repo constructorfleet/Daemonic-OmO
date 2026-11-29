@@ -99,6 +99,7 @@ export class SystemFs implements Fs {
       const info = await stat(path)
       return { dev: info.dev, ino: info.ino, size: info.size, mtimeMs: info.mtimeMs }
     } catch (error) {
+      if (!(error instanceof Error)) throw error
       const code = error !== null && typeof error === "object" && "code" in error ? error.code : undefined
       if (code === "ENOENT" || code === "ENOTDIR") return null
       throw fsError(path, error)

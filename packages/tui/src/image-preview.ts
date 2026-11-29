@@ -22,7 +22,8 @@ const cache = new Map<string, ImagePreview>()
 
 const hashData: (text: string) => string = (() => {
   const bun = (globalThis as { Bun?: { hash?: (text: string) => bigint } }).Bun
-  if (bun?.hash !== undefined) return (text) => bun.hash!(text).toString(36)
+  const hash = bun?.hash
+  if (hash !== undefined) return (text) => hash(text).toString(36)
   return (text) => {
     let hash = 0x811c9dc5
     for (let index = 0; index < text.length; index += 1) {

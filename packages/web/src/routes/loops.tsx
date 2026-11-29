@@ -108,6 +108,7 @@ function LoopsPage() {
         queryClient.invalidateQueries({ queryKey: ["automation-runs", projectId] }),
       ])
     } catch (error) {
+      if (!(error instanceof Error)) throw error
       setActionError(errorMessage(error))
     }
   }

@@ -62,23 +62,28 @@ export function visibleNavigationItems<T extends NavigationItem>(
   const selectedIndex = items.findIndex((item) => item.id === selectedId)
   let start = selectedIndex < 0 ? 0 : selectedIndex
   let end = selectedIndex < 0 ? 0 : selectedIndex + 1
-  let rows = selectedIndex < 0 ? 0 : itemCost(items[selectedIndex]!)
+  const selected = items[selectedIndex]
+  let rows = selectedIndex < 0 || selected === undefined ? 0 : itemCost(selected)
   let before = 0
   let after = 0
 
   while (start > 0 || end < items.length) {
-    const previousCost = start > 0 ? itemCost(items[start - 1]!) : Number.POSITIVE_INFINITY
-    const nextCost = end < items.length ? itemCost(items[end]!) : Number.POSITIVE_INFINITY
+    const previous = start > 0 ? items[start - 1] : undefined
+    const next = end < items.length ? items[end] : undefined
+    const previousCost = previous === undefined ? Number.POSITIVE_INFINITY : itemCost(previous)
+    const nextCost = next === undefined ? Number.POSITIVE_INFINITY : itemCost(next)
     const choosePrevious = previousCost < nextCost || (previousCost === nextCost && before <= after)
     const stepCost = choosePrevious ? previousCost : nextCost
     if (rows + stepCost > maxRows) {
       const otherCost = choosePrevious ? nextCost : previousCost
       if (rows + otherCost > maxRows) break
       if (choosePrevious) {
+        if (next === undefined) break
         end += 1
         after += 1
         rows += nextCost
       } else {
+        if (previous === undefined) break
         start -= 1
         before += 1
         rows += previousCost
@@ -86,9 +91,11 @@ export function visibleNavigationItems<T extends NavigationItem>(
       continue
     }
     if (choosePrevious) {
+      if (previous === undefined) break
       start -= 1
       before += 1
     } else {
+      if (next === undefined) break
       end += 1
       after += 1
     }

@@ -136,6 +136,7 @@ export function ScheduleForm({ projectId, api, schedule, previewError, onTrigger
         : await api.updateSchedule(schedule.id, { ...body, revision: schedule.revision })
       onCreated(result)
     } catch (cause) {
+      if (!(cause instanceof Error)) throw cause
       if (isInvalidCronError(cause)) setCronError(cause.message)
       else setError(errorMessage(cause))
     } finally {

@@ -125,6 +125,7 @@ export function createOidcClient(config: OidcConfig, options: OidcClientOptions)
       try {
         parameters = oauth.validateAuthResponse(as, oauthClient, callbackUrl, pending.state)
       } catch (error) {
+        if (!PROTOCOL_ERRORS.some((type) => error instanceof type)) throw error
         rejected(error, "authorization response rejected")
       }
       try {
