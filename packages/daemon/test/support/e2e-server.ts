@@ -14,7 +14,8 @@ import { loadConfig, systemRng } from "../../src/config"
 import { isPlainObject } from "../../src/config/reader"
 import { CLIENT_ID, MockIdp } from "../auth/harness"
 import { FakeClock, FakeFs, FakeGateway, FakeGit } from "./fakes"
-import { createE2eControlHandler } from "./e2e-control"
+import { createE2eControlHandler } from "./e2e-control-router"
+import { CreateGate, gateGatewayCreate } from "./e2e-gateway"
 
 export interface E2eServerOptions {
   readonly fixtures?: string
@@ -22,6 +23,7 @@ export interface E2eServerOptions {
   /** Sections merged one level deep over the generated config.jsonc. */
   readonly config?: Readonly<Record<string, unknown>>
   readonly staticDir?: string | null
+  readonly gatewayFactory?: (agentDir: string) => FakeGateway
 }
 
 export interface E2eServer {
@@ -32,6 +34,7 @@ export interface E2eServer {
   readonly app: App
   readonly clock: FakeClock
   readonly gateway: FakeGateway
+  gatewayForAgentDir(agentDir: string): FakeGateway
   readonly fs: FakeFs
   readonly git: FakeGit
   readonly idp: MockIdp
@@ -53,12 +56,22 @@ export async function startE2eServer(options: E2eServerOptions = {}): Promise<E2
   const home = await mkdtemp(join(tmpdir(), "omo-daemonic-e2e-"))
   const agentDir = join(home, "agent")
   const controlsEnabled = process.env.OMO_DAEMONIC_E2E === "1"
+  const defaultGateway = new FakeGateway()
+  const gateways = new Map<string, FakeGateway>()
+  const gatewayForAgentDir = (path: string): FakeGateway => {
+    const existing = gateways.get(path)
+    if (existing !== undefined) return existing
+    const gateway = options.gatewayFactory?.(path) ?? defaultGateway
+    gateways.set(path, gateway)
+    return gateway
+  }
+  const gateway = gatewayForAgentDir(agentDir)
   let handler: FetchHandler | null = null
   let server: Server<undefined> | null = null
   let idp: MockIdp | null = null
   let app: App | null = null
   const cleanup = async (): Promise<void> => {
-    app?.close()
+    await app?.shutdown()
     await server?.stop(true)
     await idp?.stop()
     await rm(home, { recursive: true, force: true })
@@ -92,20 +105,29 @@ export async function startE2eServer(options: E2eServerOptions = {}): Promise<E2
       resolveOmo: () => ({ bin: join(home, "omo", "bin", "omo"), pluginRoot: join(home, "omo", "plugin") }),
     })
     const clock = new FakeClock({ wallMs: Date.now() })
-    const gateway = new FakeGateway()
+    const createGate = new CreateGate()
+    const appGateways = new Map<string, ReturnType<typeof gateGatewayCreate>>()
+    const appGatewayForAgentDir = (path: string) => {
+      const existing = appGateways.get(path)
+      if (existing !== undefined) return existing
+      const wrapped = gateGatewayCreate(gatewayForAgentDir(path), createGate)
+      appGateways.set(path, wrapped)
+      return wrapped
+    }
     const fs = new FakeFs(agentDir)
     const git = new FakeGit()
     const created = await createApp({
       loaded,
       clock,
       rng: systemRng(),
-      gateway,
+      gatewayFactory: appGatewayForAgentDir,
       fs,
       git,
       ...(options.staticDir === undefined ? {} : { staticDir: options.staticDir }),
     })
     app = created
-    const control = controlsEnabled ? createE2eControlHandler({ clock, gateway, agentDir, app: created }) : null
+    await created.start()
+    const control = controlsEnabled ? createE2eControlHandler({ clock, gateway, createGate, agentDir, app: created }) : null
     handler = (request, bunServer) => control !== null && new URL(request.url).pathname.startsWith("/__test/")
       ? control(request)
       : created.fetch(request, bunServer)
@@ -118,6 +140,7 @@ export async function startE2eServer(options: E2eServerOptions = {}): Promise<E2
       app: created,
       clock,
       gateway,
+      gatewayForAgentDir,
       fs,
       git,
       idp: started,
