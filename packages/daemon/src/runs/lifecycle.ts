@@ -117,6 +117,9 @@ export async function startRun(core: EngineCore, id: RunId): Promise<void> {
   const identity = {
     threadId: answer.value.thread,
     sessionId: answer.value.sessionId ?? toSessionId(answer.value.thread),
+    // A thread created for this run holds only this run's transcript. Measuring it here, after the prompt went
+    // out with create, would count a fast reply into the baseline and hide it from the completion fallback.
+    ...(run.threadId === undefined && run.transcriptBaselineBytes === undefined ? { transcriptBaselineBytes: 0 } : {}),
     ...(run.loopId !== undefined && run.threadId !== undefined && run.threadId !== answer.value.thread
       ? { sessionFile: null, transcriptBaselineBytes: 0 }
       : {}),

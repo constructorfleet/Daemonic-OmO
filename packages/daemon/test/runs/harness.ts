@@ -37,6 +37,8 @@ export class TestGateway extends FakeGateway {
   gracefulCloseTimesOut = false
   /** omo starts the turn of a create-with-prompt, so a created thread reads `running` until it settles. */
   runOnCreate = false
+  /** Runs after a successful create returns from omo, before the engine sees the answer (a turn that settles that fast). */
+  onCreated: ((thread: CreateOutcome["thread"]) => Promise<void>) | null = null
 
   override async create(args: CreateThreadArgs): Promise<GatewayResult<CreateOutcome>> {
     this.createAttempts.push(args)
@@ -47,6 +49,7 @@ export class TestGateway extends FakeGateway {
     if (refusal !== undefined) return refusal
     const created = await super.create(args)
     if (created.kind === "ok" && this.runOnCreate) this.setThreadState(created.value.thread, "running")
+    if (created.kind === "ok" && this.onCreated !== null) await this.onCreated(created.value.thread)
     return created
   }
 

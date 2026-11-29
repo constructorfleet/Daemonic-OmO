@@ -123,6 +123,28 @@ describe("completion", () => {
     await rig.engine.idle()
     expect(rig.repos.runs.get(run.id)).toMatchObject({ state: "closed", outcome: { kind: "succeeded" } })
   })
+
+  test("a turn that settles before create returns still settles on the supervision pass", async () => {
+    const rig = await engineRig()
+    const folder = join(rig.user.agentDir, "sessions", "--repo--")
+    rig.gateway.onCreated = async (thread) => {
+      await mkdir(folder, { recursive: true })
+      const lines = [
+        { type: "session", id: thread, cwd: rig.project.cwd },
+        { type: "message", message: { role: "user", content: [{ type: "text", text: spec.prompt }] } },
+        { type: "message", message: { role: "assistant", content: [{ type: "text", text: "OK" }] } },
+      ]
+      await writeFile(join(folder, `2026-11-25T00-00-00_${thread}.jsonl`), lines.map((line) => JSON.stringify(line)).join("\n") + "\n")
+      rig.gateway.setThreadState(thread, "idle")
+    }
+    const run = rig.engine.decide(scheduled(rig))
+    await rig.engine.idle()
+    expect(rig.repos.runs.get(run.id)?.transcriptBaselineBytes).toBe(0)
+    rig.engine.start()
+    rig.clock.advance(5_000)
+    await rig.engine.idle()
+    expect(rig.repos.runs.get(run.id)).toMatchObject({ state: "closed", outcome: { kind: "succeeded" } })
+  })
 })
 
 describe("caps and placement", () => {
