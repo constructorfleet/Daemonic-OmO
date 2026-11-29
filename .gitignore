@@ -3,3 +3,4 @@ dist
 .omo/evidence
 *.sqlite*
 .DS_Store
+*.tsbuildinfo
