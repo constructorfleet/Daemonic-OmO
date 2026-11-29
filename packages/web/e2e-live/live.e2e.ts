@@ -152,7 +152,7 @@ test.describe.serial("live omo daemon", () => {
   test("a run started after the omo host is stopped re-ensures the host and succeeds", async () => {
     test.setTimeout(300_000)
     const browserPage = requirePage(page)
-    const stopped = await live!.runOmo(["daemon", "stop", "--drain", "--all", "--wait", "--timeout", "60"])
+    const stopped = await live!.runOmo(["daemon", "stop"])
     expect(stopped.exitCode).toBe(0)
     const runId = await startLiveRun(browserPage, live!, "Reply with exactly: ODM-HOST-RESTART-OK")
     try {
@@ -167,7 +167,12 @@ test.describe.serial("live omo daemon", () => {
       const sessionText = sessionFile === null ? "" : await readFile(sessionFile, "utf8")
       const entries: unknown[] = sessionText.trimEnd().split("\n").filter((line) => line.length > 0).map((line) => JSON.parse(line))
       const messages = entries.filter((entry) => typeof entry === "object" && entry !== null && "type" in entry && entry.type === "message")
-      const tail = [`bytes=${Buffer.byteLength(sessionText)}`, `entries=${entries.length}`, `messages=${messages.length}`, ...messages.slice(-4).map((entry) => {
+      const customTypes = entries.map((entry) =>
+        typeof entry === "object" && entry !== null && "customType" in entry ? String(entry.customType) : null).filter((kind) => kind !== null)
+      const threadId = typeof run === "object" && run !== null && "threadId" in run && typeof run.threadId === "string" ? run.threadId : null
+      const hostState = threadId === null ? null : await live!.runOmo(["host", "session", "state", threadId, "--json"])
+      const tail = [`bytes=${Buffer.byteLength(sessionText)}`, `entries=${entries.length}`, `messages=${messages.length}`,
+        `customTypes=${customTypes.join(",")}`, `hostState=${JSON.stringify(hostState).slice(0, 800)}`, ...messages.slice(-4).map((entry) => {
         if (typeof entry !== "object" || entry === null) return String(entry)
         const message = "message" in entry && typeof entry.message === "object" && entry.message !== null ? entry.message : {}
         return JSON.stringify({

@@ -104,6 +104,9 @@ export async function startLiveEnvironment(): Promise<LiveEnvironment> {
         defaultAgentDirRoot: join(root, "agents"),
         bootstrapAdmin: { oidcSub: ADMIN_SUBJECT, agentDir },
       },
+      // A host the daemon itself (re)starts gets only forwarded variables; without this, a host restarted after
+      // `omo daemon stop` has no provider key and every prompt waits in delivery.
+      ...(CONTRACT.spend ? { omo: { passEnv: CONTRACT.providerEnv } } : {}),
     }, null, 2))
 
     const live: LiveEnvironment = {
