@@ -529,7 +529,8 @@ Shared-file rules that make the waves safe: all daemon dependencies are added by
   Acceptance criteria: every Evidence column path in Success criteria exists and describes a run against the current `main`.
   Commit: N | evidence-only
 
-- [ ] 33. Side-by-side omo-agents and web sessions comparison
+- [x] 33. Side-by-side omo-agents and web sessions comparison
+  Status (2026-11-29): done. One real live-provider session (a two-node DAG run in the Keycloak deployment) read in the monorepo `omo-agents` TUI (PTY screen text) and in the web sessions view (screenshot and page text): main session, counts, DAG row, both tasks with status and elapsed time, todo pane and transcript tail match; the web omits the task category. `.omo/evidence/task-21-omo-daemonic-parity.md`.
   Recommended task executor category: visual-engineering
   What to do: F4/F3 shortfall, deferred by the user with visual review. Capture `omo-agents` (now the monorepo TUI) PTY screen text and a Playwright screenshot of the same real session in the web sessions view, read-only, and list matching task names, statuses and turn counts.
   Closes: F4 shortfall (IS-2)
