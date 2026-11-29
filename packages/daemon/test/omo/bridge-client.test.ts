@@ -194,6 +194,14 @@ describe("BridgeClient host ensure", () => {
     expect(await install.read("stub-omo-env.txt")).not.toContain("BUN_INSTALL")
   })
 
+  test("a stale host socket (connect ECONNREFUSED) re-ensures the host like host_unavailable", async () => {
+    value(await create("odm-stale"))
+    await rm(install.file("host-up"))
+    await install.touch("stub-host-stale")
+    expect(value(await client.list()).map((row) => row.name)).toEqual(["odm-stale"])
+    expect((await install.read("stub-omo-calls.log")).trim().split("\n")).toEqual(["daemon run --json --pinned", "daemon run --json --pinned"])
+  })
+
   test("answers host_unavailable when the host cannot be ensured", async () => {
     await install.touch("stub-daemon-fail")
     const answered = await create("odm-down")

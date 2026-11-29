@@ -34,11 +34,18 @@ function ok<T>(value: T): GatewayResult<T> {
   return { kind: "ok", value }
 }
 
+/**
+ * A host process that died leaves its `rpc.sock` behind, and omo 5.1.79 reports the failed connect as an
+ * unrecognized `internal_error` instead of `host_unavailable`. It is the same condition, so callers re-ensure the host.
+ */
+const STALE_HOST_SOCKET = /connect (?:ECONNREFUSED|ENOENT) \S*rpc\.sock/
+
 export function refusalOf(raw: unknown): GatewayRefusal | null {
   if (!isRecord(raw) || raw.kind !== "error") return null
   const error = isRecord(raw.error) ? raw.error : {}
   const code = typeof error.code === "string" ? error.code : "internal"
   const message = typeof error.message === "string" ? error.message : JSON.stringify(raw.error ?? null)
+  if (STALE_HOST_SOCKET.test(message)) return refusal("host_unavailable", message)
   const known = GATEWAY_ERROR_CODES.find((candidate) => candidate === code)
   return known === undefined ? refusal("internal", `${code}: ${message}`) : refusal(known, message)
 }

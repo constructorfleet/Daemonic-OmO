@@ -17,6 +17,9 @@ export function createThreadSdk(options) {
     writeFileSync(file("stub-bridge-stderr-written"), "ready")
   }
   const hostUnavailable = { kind: "error", error: { code: "host_unavailable", message: `The thread host is unavailable at ${dir}/rpc/rpc.sock.`, next_action: "Retry when a host or terminal session is running." } }
+  // A host process that died leaves its socket file behind; omo 5.1.79 then answers with an unknown code.
+  const staleSocket = { kind: "error", error: { code: "internal_error", message: `Thread operation failed: connect ECONNREFUSED ${dir}/rpc/rpc.sock` } }
+  const hostDown = () => (existsSync(file("stub-host-stale")) ? staleSocket : hostUnavailable)
   writeFileSync(file("stub-env.json"), JSON.stringify({ env: process.env, options, pid: process.pid }))
 
   return {
@@ -41,7 +44,7 @@ export function createThreadSdk(options) {
     },
     async list(args) {
       log("list", args)
-      if (!hostUp()) return hostUnavailable
+      if (!hostUp()) return hostDown()
       const rows = Object.values(threads()).map((row) => ({ ...row, activity: row.state, model: { provider: "zai", id: "glm-5.3" }, surface: "daemon", controls: ["send", "read", "rename", "set_model", "set_reasoning", "interrupt"] }))
       return existsSync(file("stub-list-array")) ? rows : { kind: "ok", threads: rows, scope: "all" }
     },
