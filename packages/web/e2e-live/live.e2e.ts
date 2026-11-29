@@ -242,7 +242,8 @@ test.describe.serial("live omo daemon", () => {
     expect(typeof details["branch"]).toBe("string")
     await browserPage.goto(`${live!.origin}/loops?project=${encodeURIComponent(projectId)}&loop=${encodeURIComponent(run["loopId"])}`)
     await expect(browserPage.getByTestId("loop-iteration").first()).toBeVisible({ timeout: 30_000 })
-    await expect(browserPage.getByRole("heading", { name: "Loop · exhausted" })).toBeVisible()
+    // One iteration ends `succeeded` when the model emits the done marker and `exhausted` when it does not.
+    await expect(browserPage.getByRole("heading", { name: /^Loop · (succeeded|exhausted)$/ })).toBeVisible()
     await expect(browserPage.getByTestId("loop-iteration").first()).toContainText("closed")
     await captureEvidence(browserPage, "scheduled-loop")
 
