@@ -1,5 +1,5 @@
 import { chromium, expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test"
-import { mkdir } from "node:fs/promises"
+import { mkdir, readFile } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -147,6 +147,45 @@ test.describe.serial("live omo daemon", () => {
     expect(actions).toContain("run.cancel")
     expect(actions).toContain("kill_switch.release")
     await captureEvidence(browserPage, "kill-switch-released")
+  })
+
+  test("a run started after the omo host is stopped re-ensures the host and succeeds", async () => {
+    test.setTimeout(300_000)
+    const browserPage = requirePage(page)
+    const stopped = await live!.runOmo(["daemon", "stop", "--drain", "--all", "--wait", "--timeout", "60"])
+    expect(stopped.exitCode).toBe(0)
+    const runId = await startLiveRun(browserPage, live!, "Reply with exactly: ODM-HOST-RESTART-OK")
+    try {
+      await expect(browserPage.locator(`[data-testid="run-row"][data-run-id="${runId}"]`))
+        .toContainText("succeeded", { timeout: 180_000 })
+    } catch (error) {
+      const run = await readRun(browserPage, live!.origin, runId)
+      const threads = await listedThreads(live!)
+      const sessionFile = typeof run === "object" && run !== null && "sessionFile" in run && typeof run.sessionFile === "string"
+        ? run.sessionFile
+        : null
+      const sessionText = sessionFile === null ? "" : await readFile(sessionFile, "utf8")
+      const entries: unknown[] = sessionText.trimEnd().split("\n").filter((line) => line.length > 0).map((line) => JSON.parse(line))
+      const messages = entries.filter((entry) => typeof entry === "object" && entry !== null && "type" in entry && entry.type === "message")
+      const tail = [`bytes=${Buffer.byteLength(sessionText)}`, `entries=${entries.length}`, `messages=${messages.length}`, ...messages.slice(-4).map((entry) => {
+        if (typeof entry !== "object" || entry === null) return String(entry)
+        const message = "message" in entry && typeof entry.message === "object" && entry.message !== null ? entry.message : {}
+        return JSON.stringify({
+          type: "type" in entry ? entry.type : undefined,
+          role: "role" in message ? message.role : undefined,
+          stopReason: "stopReason" in message ? message.stopReason : undefined,
+          errorMessage: "errorMessage" in message ? message.errorMessage : undefined,
+        })
+      })]
+      throw new Error(
+        `post-restart run did not settle; sessionTail=${JSON.stringify(tail)}; run=${JSON.stringify(run)}; ` +
+        `threads=${JSON.stringify(threads)}; daemon stderr=${daemon?.diagnostics() ?? ""}`,
+        { cause: error },
+      )
+    }
+    await browserPage.getByRole("link", { name: "Open transcript" }).click()
+    await expect(browserPage.locator(".transcript-line--assistant").filter({ hasText: "ODM-HOST-RESTART-OK" }))
+      .toBeVisible({ timeout: 30_000 })
   })
 
   test("interval schedule fires a loop with a worktree and task tree", async () => {
