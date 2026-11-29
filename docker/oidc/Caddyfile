@@ -1,0 +1,15 @@
+{
+	https_port 8443
+	local_certs
+}
+
+omo.localhost:8443 {
+	# Server-sent events must not be buffered.
+	reverse_proxy 127.0.0.1:8787 {
+		flush_interval -1
+	}
+}
+
+auth.localhost:8443 {
+	reverse_proxy keycloak:8080
+}

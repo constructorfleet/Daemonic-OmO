@@ -1,0 +1,23 @@
+{
+  // Loopback inside Caddy's network namespace; Caddy is the only entry point and forwards from 127.0.0.1.
+  "listen": { "host": "127.0.0.1", "port": 8787 },
+  "publicUrl": "https://omo.localhost:8443",
+  "trustedProxies": ["127.0.0.1"],
+  "oidc": {
+    "issuer": "https://auth.localhost:8443/realms/omo",
+    "clientId": "omo-daemonic",
+    "clientSecretFile": "/run/omo-daemonic/oidc-client-secret",
+    "groupsClaim": "groups",
+    "adminGroup": "omo-admins"
+  },
+  "users": {
+    "defaultAgentDirRoot": "/var/lib/omo-daemonic/agents",
+    // Any realm user may sign in; each gets an own agent dir. Members of omo-admins are admins.
+    "allowSelfSignup": true,
+    "bootstrapAdmin": { "agentDir": "/var/lib/omo-daemonic/agents/local" }
+  },
+  "omo": {
+    // Provider keys from the container environment, for agent dirs without auth.json. Every user's omo gets them.
+    "passEnv": ["ZAI_API_KEY"]
+  }
+}

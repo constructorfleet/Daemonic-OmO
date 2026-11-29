@@ -23,7 +23,7 @@ ENV PATH=/home/bun/.bun/bin:${PATH}
 USER root
 WORKDIR /app
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends procps socat \
+  && apt-get install -y --no-install-recommends git procps socat \
   && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /home/bun/.bun /var/lib/omo-daemonic/agents/local \
   && chown -R bun:bun /home/bun/.bun /var/lib/omo-daemonic

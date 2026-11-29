@@ -1,0 +1,86 @@
+# Self-contained OIDC deployment: Keycloak as the identity provider and Caddy terminating TLS in front of a
+# loopback-only daemon. Browse to https://omo.localhost:8443 (Caddy's local CA signs both hostnames). See docs/docker.md.
+name: omo-daemonic-oidc
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm", "--http-port=8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev-password}
+      KC_HOSTNAME: https://auth.localhost:8443
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./docker/oidc/realm-omo.json:/opt/keycloak/data/import/realm-omo.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    networks: [omo]
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2.10-alpine
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./docker/oidc/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    healthcheck:
+      test: ["CMD", "test", "-f", "/data/caddy/pki/authorities/local/root.crt"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+    networks: [omo]
+    restart: unless-stopped
+
+  # Caddy keeps its root key material root-only; the unprivileged daemon gets a readable copy of the public cert.
+  ca-export:
+    image: caddy:2.10-alpine
+    depends_on:
+      proxy:
+        condition: service_healthy
+    entrypoint: ["sh", "-c", "install -m 0644 /data/caddy/pki/authorities/local/root.crt /ca/root.crt"]
+    volumes:
+      - caddy-data:/data:ro
+      - caddy-ca:/ca
+    networks: [omo]
+
+  daemon:
+    image: omo-daemonic:local
+    build:
+      context: .
+      args:
+        OMO_AI_VERSION: ${OMO_AI_VERSION:-5.1.79}
+    # Shares Caddy's network namespace: Bun resolves every *.localhost name to 127.0.0.1, so the daemon reaches the
+    # issuer through Caddy at the same https://auth.localhost:8443 URL the browser uses, and listens on loopback only.
+    network_mode: service:proxy
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      ca-export:
+        condition: service_completed_successfully
+    environment:
+      OMO_DAEMONIC_HOME: /var/lib/omo-daemonic
+      # Trust Caddy's local CA for OIDC discovery and token calls to https://auth.localhost:8443.
+      NODE_EXTRA_CA_CERTS: /caddy-ca/root.crt
+      # Forwarded to omo through omo.passEnv in docker/oidc/config.jsonc.
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
+    volumes:
+      - daemon-home:/var/lib/omo-daemonic
+      - caddy-ca:/caddy-ca:ro
+      - ./docker/oidc/config.jsonc:/var/lib/omo-daemonic/config.jsonc:ro
+      - ./docker/oidc/client-secret:/run/omo-daemonic/oidc-client-secret:ro
+    restart: unless-stopped
+
+networks:
+  omo:
+
+volumes:
+  caddy-ca:
+  caddy-data:
+  daemon-home:
