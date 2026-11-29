@@ -19,6 +19,7 @@ export const API_ERROR_CODES = [
   "unauthenticated",
   "forbidden",
   "not_found",
+  "omo_unavailable",
   "revision_conflict",
   "state_conflict",
   "idempotency_conflict",

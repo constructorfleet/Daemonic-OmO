@@ -6,14 +6,15 @@ export type SessionProject = {
   readonly id: string
   readonly name: string
   readonly cwd: string
+  readonly registered: boolean
 }
 
 export async function identifyProjects(items: readonly ProjectListItem[]): Promise<readonly SessionProject[]> {
   return Promise.all(items.map(async (item) => {
-    if (!("registered" in item)) return { id: item.id, name: item.name, cwd: item.cwd }
+    if (!("registered" in item)) return { id: item.id, name: item.name, cwd: item.cwd, registered: true }
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(item.cwd))
     const prefix = [...new Uint8Array(hash)].slice(0, 8).map((byte) => byte.toString(16).padStart(2, "0")).join("")
-    return { id: `disc-${prefix}`, name: item.name, cwd: item.cwd }
+    return { id: `disc-${prefix}`, name: item.name, cwd: item.cwd, registered: false }
   }))
 }
 

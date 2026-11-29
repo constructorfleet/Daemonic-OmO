@@ -86,13 +86,6 @@
   color: var(--color-text);
 }
 
-.transcript-turn__preview {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .transcript-turn__lines {
   padding-inline-start: var(--space-6);
 }
@@ -177,8 +170,4 @@
     flex-wrap: wrap;
   }
 
-  .transcript-turn__preview {
-    flex-basis: 100%;
-    padding-inline-start: var(--space-4);
-  }
 }

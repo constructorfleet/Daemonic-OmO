@@ -21,6 +21,7 @@ export type ProjectTaskRecord = {
   readonly task_id: string
   readonly parent_session_id: string
   readonly root_session_id: string
+  readonly child_session_id?: string
   readonly status: string
   readonly created_at: string
   readonly name?: string
@@ -121,6 +122,7 @@ export function parseProjectTaskItem(value: unknown): ProjectTaskItem {
       const category = optionalString("category")
       const agentType = optionalString("agent_type")
       const model = optionalString("model")
+      const childSessionId = optionalString("child_session_id")
       return {
         ...common,
         kind,
@@ -128,6 +130,7 @@ export function parseProjectTaskItem(value: unknown): ProjectTaskItem {
           task_id: requiredString(task, "task_id"),
           parent_session_id: requiredString(task, "parent_session_id"),
           root_session_id: requiredString(task, "root_session_id"),
+          ...(childSessionId === undefined ? {} : { child_session_id: childSessionId }),
           status: requiredString(task, "status"),
           created_at: requiredString(task, "created_at"),
           ...(name === undefined ? {} : { name }),

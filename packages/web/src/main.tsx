@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import { AppRouter } from "./router"
 import "./styles/tokens.css"
 import "./styles/app-shell.css"
+import "./styles/app-shell-header.css"
 import "./styles/page-content.css"
 
 if (import.meta.env.DEV) {

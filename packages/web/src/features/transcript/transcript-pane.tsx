@@ -27,7 +27,7 @@ function rowKind(line: string): string {
 
 function transcriptLines(lines: readonly string[]) {
   return lines.map((line, index) => (
-    <p className={`transcript-line transcript-line--${rowKind(line)}`} key={`${index}-${line}`}>
+    <p className={`transcript-line transcript-line--${rowKind(line)}`} data-testid="transcript-row" key={`${index}-${line}`}>
       {line}
     </p>
   ))
@@ -70,9 +70,12 @@ export function TranscriptPane({
       {state.snapshot.mode === "events" && transcriptLines(state.snapshot.events)}
       {state.snapshot.mode === "session" && (
         <div className="transcript-pane__turns">
-          {state.snapshot.turns.map((turn) => {
+          {state.snapshot.turns.map((turn, index) => {
             const expanded = expandedTurnId === turn.id
             const selected = selectedTurnId === turn.id
+            const summary = turn.calls.length === 0
+              ? `Turn ${index + 1}`
+              : `${turn.calls.length} call${turn.calls.length === 1 ? "" : "s"}: ${turn.calls.map((call) => call.name).join(", ")}`
             return (
               <article
                 className="transcript-turn"
@@ -88,11 +91,11 @@ export function TranscriptPane({
                   onClick={() => onSelectTurn(turn.id)}
                 >
                   <span className="transcript-turn__rail" aria-hidden="true">{selected ? "▏" : " "}</span>
-                  <span className="transcript-turn__number">{turn.summary || turn.id}</span>
-                  <span className="transcript-turn__preview">{turn.lines[0] ?? "Turn has no text preview"}</span>
+                  <span className="transcript-turn__number">{summary}</span>
                 </button>
-                <div className="transcript-turn__lines">{transcriptLines(turn.lines)}</div>
-                {expanded && <TurnDetail api={api} docId={state.docId} turn={turn} />}
+                {expanded
+                  ? <TurnDetail api={api} docId={state.docId} turn={turn} />
+                  : <div className="transcript-turn__lines">{transcriptLines(turn.lines)}</div>}
               </article>
             )
           })}

@@ -1,0 +1,97 @@
+.graph-drawer-overlay {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-scrim) 56%, transparent);
+}
+
+.graph-drawer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  inline-size: min(42rem, 100vw);
+  padding: var(--space-6);
+  border-inline-start: 1px solid var(--color-hairline);
+  background: var(--color-panel);
+}
+
+.graph-drawer__header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block-end: var(--space-4);
+  border-block-end: 1px solid var(--color-hairline);
+}
+
+.graph-drawer__header h2 {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.graph-drawer__body {
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-color: var(--color-muted) var(--color-panel);
+  scrollbar-width: thin;
+}
+
+.graph-message {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  border-block-end: 1px solid var(--color-hairline);
+}
+
+.graph-message label {
+  color: var(--color-heading);
+  font-weight: 650;
+}
+
+.graph-message textarea {
+  inline-size: 100%;
+  min-block-size: 5rem;
+  padding: var(--space-3);
+  border: 1px solid var(--color-control-edge);
+  border-radius: var(--radius-control);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.graph-message button {
+  justify-self: start;
+  min-inline-size: 8rem;
+  text-align: center;
+}
+
+.graph-message button:disabled {
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.graph-message p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.graph-message [role="alert"] {
+  color: var(--color-error);
+}
+
+.graph-message [role="status"] {
+  color: var(--color-success);
+}
+
+@media (max-width: 48rem) {
+  .graph-drawer {
+    inline-size: 100%;
+    padding: var(--space-4);
+    padding-block-end: calc(var(--space-4) + env(safe-area-inset-bottom));
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--color-hairline);
+  }
+}

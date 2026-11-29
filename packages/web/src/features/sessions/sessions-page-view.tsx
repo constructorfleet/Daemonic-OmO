@@ -7,13 +7,30 @@ import { TodoPane } from "./todo-pane"
 import { useSessionExplorer } from "./use-session-explorer"
 import { handleSessionKeyDown } from "./session-keyboard"
 import { assertNever } from "../../lib/project-activity-model"
+import { ThreadControls } from "../../lib/thread-controls"
 import { TranscriptPane } from "../transcript/transcript-pane"
 import "./sessions.css"
 import "../transcript/transcript.css"
 
-export function SessionsPageView() {
-  const session = useSessionExplorer()
+export function SessionsPageView({
+  projectId,
+  sessionId,
+  thread,
+  onProjectChange,
+}: {
+  readonly projectId?: string
+  readonly sessionId?: string
+  readonly thread?: string
+  readonly onProjectChange: (projectId: string) => void
+}) {
+  const session = useSessionExplorer(projectId, sessionId, thread)
+  const missingLinkId = sessionId ?? thread
   const pageRef = useRef<HTMLElement>(null)
+  const [threadActionFeedback, setThreadActionFeedback] = useState<{
+    readonly rootSessionId: string
+    readonly thread: string
+    readonly message: string
+  } | null>(null)
   const [paneFocus, setPaneFocus] = useState<"tree" | "transcript" | "todo">("tree")
 
   function scrollOwner(): HTMLElement {
@@ -86,6 +103,7 @@ export function SessionsPageView() {
     }, {
       focusPane,
       selectItem: (item) => {
+        setThreadActionFeedback(null)
         session.selectItem(item)
         focusPane("transcript")
       },
@@ -149,7 +167,10 @@ export function SessionsPageView() {
         hideCompleted={session.hideCompleted}
         paused={session.paused}
         readBudget={session.readBudget}
-        onProjectChange={session.changeProject}
+        onProjectChange={(nextId) => {
+          setThreadActionFeedback(null)
+          onProjectChange(nextId)
+        }}
         onToggleFilter={session.toggleFilter}
         onToggleCompleted={() => session.setHideCompleted((value) => !value)}
         onTogglePause={session.togglePause}
@@ -167,6 +188,17 @@ export function SessionsPageView() {
         <>
           {session.taskDocument.isPending && <p role="status">Loading sessions for {session.selectedProject.name}…</p>}
           {session.taskDocument.error !== null && <p role="alert">Task tree unavailable: {session.taskDocument.error.message}</p>}
+          {session.threadResolutionPending && <p role="status">Resolving thread link…</p>}
+          {session.threadsQuery.error !== null && (
+            <p role="alert">Gateway threads unavailable: {session.threadsQuery.error.message}</p>
+          )}
+          {session.sessionNotFound && missingLinkId !== undefined && (
+            <p className="m-0 max-w-prose text-sm text-error" role="status" data-testid="session-not-found">
+              {sessionId === undefined
+                ? `Thread ${missingLinkId} has no session root in ${session.selectedProject.name}.`
+                : `Session ${missingLinkId} was not found in ${session.selectedProject.name}.`}
+            </p>
+          )}
           <div className="sessions-grid">
             <div className="sessions-column">
               <SessionTree
@@ -190,7 +222,39 @@ export function SessionsPageView() {
             </div>
             <div className="sessions-column">
               <SessionHeading item={session.viewedItem} items={session.items} />
-              {session.transcriptQuery.isPending && <p role="status">Loading transcript…</p>}
+              {session.gatewayThread !== null && session.viewedItem?.rootSessionId !== undefined && (
+                <ThreadControls
+                  key={`${session.selectedProject.id}:${session.gatewayThread.thread}`}
+                  api={session.api}
+                  projectId={session.selectedProject.id}
+                  thread={session.gatewayThread.thread}
+                  threadInfo={session.gatewayThread}
+                  onStatusChange={(message) => {
+                    if (message === null) {
+                      setThreadActionFeedback(null)
+                      return
+                    }
+                    const rootSessionId = session.viewedItem?.rootSessionId
+                    const threadId = session.gatewayThread?.thread
+                    if (rootSessionId === undefined || threadId === undefined) return
+                    setThreadActionFeedback({ rootSessionId, thread: threadId, message })
+                    session.refreshThreads()
+                  }}
+                />
+              )}
+              {session.gatewayThread === null &&
+                threadActionFeedback !== null &&
+                threadActionFeedback.rootSessionId === session.viewedItem?.rootSessionId && (
+                <section className="grid min-w-0 gap-5 border-t border-hairline pt-5" aria-label="Thread controls" data-testid="thread-controls">
+                  <div className="grid gap-2">
+                    <h2 className="m-0 text-[length:var(--font-size-lead)] font-semibold text-heading">Thread controls</h2>
+                    <p className="m-0 break-all text-sm text-muted">{threadActionFeedback.thread}</p>
+                  </div>
+                  <p className="m-0 text-sm text-success" role="status">{threadActionFeedback.message}</p>
+                </section>
+              )}
+              {session.transcriptId !== null && session.transcriptQuery.isPending &&
+                <p role="status">Loading transcript…</p>}
               {session.transcriptQuery.error !== null && (
                 <p role="alert">Transcript unavailable: {session.transcriptQuery.error.message}</p>
               )}

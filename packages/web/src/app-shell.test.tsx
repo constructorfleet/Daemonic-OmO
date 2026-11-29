@@ -21,6 +21,7 @@ describe("application shell", () => {
     expect(view.getByRole("link", { name: "Sessions" }).getAttribute("href")).toBe("/sessions")
     expect(view.getByRole("link", { name: "Graph" }).getAttribute("href")).toBe("/graph")
     expect(view.getByRole("link", { name: "Schedules" }).getAttribute("href")).toBe("/schedules")
+    expect(view.getByRole("link", { name: "OmO schedules" }).getAttribute("href")).toBe("/omo-schedules")
     expect(view.getByRole("link", { name: "Loops" }).getAttribute("href")).toBe("/loops")
     expect(view.getByRole("link", { name: "Runs" }).getAttribute("href")).toBe("/runs")
     expect(view.getByRole("link", { name: "Audit" }).getAttribute("href")).toBe("/audit")

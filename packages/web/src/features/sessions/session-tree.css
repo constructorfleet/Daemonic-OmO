@@ -7,6 +7,19 @@
   list-style: none;
 }
 
+.sessions-tree {
+  min-inline-size: 0;
+}
+
+.sessions-tree__list {
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+}
+
+.sessions-tree__list > li {
+  min-inline-size: 0;
+}
+
 .sessions-tree__row {
   display: flex;
   align-items: center;
@@ -39,7 +52,7 @@
 }
 
 .sessions-tree__main .sessions-tree__meta {
-  flex-basis: 100%;
+  flex-basis: calc(100% - var(--space-4) - var(--space-3));
   margin-inline-start: calc(var(--space-4) + var(--space-3));
 }
 
@@ -151,7 +164,7 @@
   }
 
   .sessions-tree__meta {
-    flex-basis: 100%;
+    flex-basis: calc(100% - var(--space-4) - var(--space-3));
     margin-inline-start: calc(var(--space-4) + var(--space-3));
   }
 }

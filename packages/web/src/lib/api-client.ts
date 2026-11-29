@@ -9,6 +9,7 @@ import {
   requiredInteger,
   requiredString,
 } from "./api-model"
+import { createAutomationApi } from "./automation-api"
 import type {
   ApiErrorCode,
   DocSubscription,
@@ -19,6 +20,7 @@ import type {
   ProjectTaskDocument,
   ProjectSettingsInput,
 } from "./api-model"
+import { createRunClient } from "./run-client"
 
 export type ApiErrorOptions = {
   readonly status: number
@@ -109,6 +111,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     })
   }
 
+  const runClient = createRunClient({ request, json, csrfHeaders })
+
   const client = {
     async me(): Promise<MeResponse> {
       if (currentUser !== null) return currentUser
@@ -171,6 +175,32 @@ export function createApiClient(options: ApiClientOptions = {}) {
       return parseProjectTaskDocument(await json(await request(`/api/v1/docs/${encodeURIComponent(docId)}`)))
     },
 
+    async getProjectDagRuns(projectId: string): Promise<unknown> {
+      return json(await request(`/api/v1/projects/${encodeURIComponent(projectId)}/dag-runs`))
+    },
+
+    async getDagLibrary(projectId: string): Promise<unknown> {
+      const query = new URLSearchParams({ projectId })
+      return json(await request(`/api/v1/dag-library?${query}`))
+    },
+
+    async listProjectThreads(projectId: string): Promise<unknown> {
+      return { items: await runClient.listThreads(projectId) }
+    },
+
+    async sendThreadMessage(
+      threadId: string,
+      text: string,
+      projectId?: string,
+    ): Promise<{ readonly delivery: "sent" | "released" | "queued_offline" }> {
+      const value = await runClient.sendThread(threadId, { text, mode: "auto" }, projectId)
+      const delivery = isRecord(value) ? value["delivery"] : undefined
+      if (delivery !== "sent" && delivery !== "released" && delivery !== "queued_offline") {
+        throw new TypeError("API thread send response is invalid")
+      }
+      return { delivery }
+    },
+
     async getDocument(docId: string, options: { readonly beforeTurn?: string; readonly limit?: number } = {}): Promise<unknown> {
       const query = new URLSearchParams()
       if (options.beforeTurn !== undefined) query.set("beforeTurn", options.beforeTurn)
@@ -199,6 +229,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
       }))
       return lists.flat()
     },
+
+    automation: createAutomationApi({ request, json, csrfHeaders }),
+    ...runClient,
 
     async createProject(input: { readonly cwd: string; readonly name?: string }): Promise<Project> {
       const headers = await csrfHeaders()

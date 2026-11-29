@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import type { FormEvent, KeyboardEvent } from "react"
 import { ApiError, createApiClient } from "./api"
 import type { Project, ProjectSettingsInput } from "./api"
+import { useModalScrollLock } from "./modal-scroll-lock"
 
 type ProjectSettingsApi = Pick<ReturnType<typeof createApiClient>, "updateProject">
 
@@ -22,6 +23,7 @@ function errorMessage(error: unknown): string {
 export function ProjectSettingsForm({ project, api, onSaved, onCancel }: ProjectSettingsFormProps) {
   const [fullAccessOptIn, setFullAccessOptIn] = useState(project.settings.fullAccessOptIn)
   const [confirmFullAccess, setConfirmFullAccess] = useState(false)
+  useModalScrollLock(confirmFullAccess)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const fullAccessDialog = useRef<HTMLDivElement>(null)

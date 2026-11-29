@@ -14,20 +14,14 @@ type SessionHeadingProps = {
 }
 
 export function SessionHeading({ item, items }: SessionHeadingProps) {
-  if (item === null) {
-    return (
-      <header className="sessions-page__heading">
-        <h2>Transcript</h2>
-      </header>
-    )
-  }
+  if (item === null) return null
   switch (item.kind) {
     case "main": {
       const counts = statusCounts(items, item.rootSessionId)
       return (
         <header className="sessions-page__heading">
           <div>
-            <h2>Main session {item.rootSessionId.slice(0, 12)}</h2>
+            <h2>Main session</h2>
             <div className="sessions-page__metadata">
               <span>Session ID {item.rootSessionId}</span>
               <span>{Object.entries(counts).map(([status, count]) => `${count} ${status}`).join(" · ") || "No child tasks"}</span>

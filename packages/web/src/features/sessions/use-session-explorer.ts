@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createApiClient } from "../../lib/api"
-import type { ProjectTaskDocument } from "../../lib/project-activity-model"
+import type { ProjectTaskDocument, ProjectTaskItem } from "../../lib/project-activity-model"
 import { projectTaskDocumentQueryKey } from "../../lib/project-task-stream"
 import { PROJECTS_QUERY_KEY, createStreamStore } from "../../lib/stream"
-import type { ProjectTaskItem } from "../../lib/project-activity-model"
 import { identifyProjects, transcriptDocumentId } from "./session-model"
+import { useSessionLink } from "./use-session-link"
 import type { SessionFilter } from "./session-tree"
 import { applyTranscriptFrame, parseTranscriptState, prependTranscriptPage } from "../transcript/model"
 import type { TranscriptState } from "../transcript/model"
 
 const api = createApiClient()
 
-export function useSessionExplorer() {
+export function useSessionExplorer(searchProjectId?: string, searchSessionId?: string, searchThread?: string) {
   const queryClient = useQueryClient()
   const pausedRef = useRef(false)
-  const [projectId, setProjectId] = useState<string | null>(null)
+  const [projectId, setProjectId] = useState<string | null>(searchProjectId ?? null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [viewedId, setViewedId] = useState<string | null>(null)
   const [selectedTurnId, setSelectedTurnId] = useState<string | null>(null)
@@ -62,12 +62,30 @@ export function useSessionExplorer() {
     enabled: selectedProject !== undefined,
     staleTime: 0,
   })
-  const items = taskDocument.data?.snapshot.items ?? []
+  const items = useMemo(() => {
+    const taskItems = taskDocument.data?.snapshot.items
+    if (taskItems === undefined || searchSessionId === undefined ||
+      taskItems.some((item) => item.kind === "main" && item.rootSessionId === searchSessionId)) {
+      return taskItems ?? []
+    }
+    return [
+      ...taskItems,
+      {
+        id: `main:${searchSessionId}`,
+        kind: "main",
+        rootSessionId: searchSessionId,
+        depth: 0,
+      } satisfies ProjectTaskItem,
+    ]
+  }, [taskDocument.data?.snapshot.items, searchSessionId])
   const selectedItem = items.find((item) => item.id === selectedId) ?? null
   const viewedItem = items.find((item) => item.id === viewedId) ?? selectedItem
-  const transcriptId = selectedProject === undefined || viewedItem === null
+  const agentDirHash = taskDocument.data?.snapshot.agentDirHash
+  const transcriptId = selectedProject === undefined
     ? null
-    : transcriptDocumentId(selectedProject.id, viewedItem, taskDocument.data?.snapshot.agentDirHash)
+    : viewedItem === null
+      ? null
+      : transcriptDocumentId(selectedProject.id, viewedItem, agentDirHash)
   const transcriptQuery = useQuery({
     queryKey: ["transcript", transcriptId],
     queryFn: async () => {
@@ -95,15 +113,6 @@ export function useSessionExplorer() {
     return () => { void stream.unsubscribeDoc(taskDocId) }
   }, [stream, taskDocId, taskDocument.data])
   useEffect(() => {
-    if (selectedId === null && items.length > 0) {
-      const first = items.find((item) => item.kind === "main") ?? items[0]
-      if (first !== undefined) {
-        setSelectedId(first.id)
-        setViewedId(first.id)
-      }
-    }
-  }, [items, selectedId])
-  useEffect(() => {
     setTranscript(transcriptQuery.data ?? null)
     setSelectedTurnId(transcriptQuery.data?.snapshot.turns.at(-1)?.id ?? null)
     setExpandedTurnId(null)
@@ -130,10 +139,12 @@ export function useSessionExplorer() {
   }, [stream, transcriptId, transcriptQuery.data])
   useEffect(() => {
     if (selectedId !== null && !items.some((item) => item.id === selectedId)) {
-      setSelectedId(items.find((item) => item.kind === "main")?.id ?? null)
+      setSelectedId(searchSessionId === undefined && searchThread === undefined
+        ? items.find((item) => item.kind === "main")?.id ?? null
+        : null)
       setViewedId(null)
     }
-  }, [items, selectedId])
+  }, [items, selectedId, searchSessionId, searchThread])
 
   function selectItem(item: ProjectTaskItem): void {
     setSelectedId(item.id)
@@ -141,6 +152,22 @@ export function useSessionExplorer() {
     setSelectedTurnId(null)
     setExpandedTurnId(null)
   }
+
+  const sessionLink = useSessionLink({
+    request: {
+      api,
+      project: selectedProject,
+      ...(searchSessionId === undefined ? {} : { searchSessionId }),
+      ...(searchThread === undefined ? {} : { searchThread }),
+    },
+    selection: {
+      items,
+      itemsReady: taskDocument.data !== undefined,
+      selectedId,
+      viewedItem,
+      selectItem,
+    },
+  })
 
   function toggleFilter(filter: SessionFilter): void {
     setHiddenFilters((current) => current.includes(filter)
@@ -190,12 +217,6 @@ export function useSessionExplorer() {
     setPaused(!paused)
   }
 
-  function changeProject(nextId: string): void {
-    setProjectId(nextId)
-    setSelectedId(null)
-    setViewedId(null)
-  }
-
   const activeTranscript = transcript?.docId === transcriptId ? transcript : null
 
   return {
@@ -203,7 +224,7 @@ export function useSessionExplorer() {
     projects,
     projectId,
     selectedProject,
-    changeProject,
+    ...sessionLink,
     taskDocument,
     taskDocId,
     items,

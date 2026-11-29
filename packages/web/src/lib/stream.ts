@@ -103,8 +103,24 @@ function upsertProject(queryClient: QueryClient, project: Project, cursor: numbe
 
 function applyEntity(queryClient: QueryClient, frame: EntityFrame): void {
   queryClient.setQueryData(["entities", frame.entity.kind, frame.entity.id], frame.data)
-  if (frame.entity.kind === "run" && frame.projectId !== undefined) {
-    queryClient.invalidateQueries({ queryKey: ["project-runs", frame.projectId] })
+  switch (frame.entity.kind) {
+    case "run":
+      if (frame.projectId !== undefined) {
+        queryClient.invalidateQueries({ queryKey: ["project-runs", frame.projectId] })
+        queryClient.invalidateQueries({ queryKey: ["automation-runs", frame.projectId] })
+      }
+      queryClient.invalidateQueries({ queryKey: ["runs"] })
+      queryClient.invalidateQueries({ queryKey: ["run", frame.entity.id] })
+      break
+    case "schedule":
+      queryClient.invalidateQueries({ queryKey: ["schedules"] })
+      queryClient.invalidateQueries({ queryKey: ["schedule-preview"] })
+      break
+    case "loop":
+      queryClient.invalidateQueries({ queryKey: ["loops"] })
+      break
+    default:
+      break
   }
   if (frame.entity.kind !== "project") return
   if (frame.type === "project.upserted") {

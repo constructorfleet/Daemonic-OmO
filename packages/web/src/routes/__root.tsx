@@ -1,5 +1,6 @@
 import { createRootRoute, Outlet, useRouterState } from "@tanstack/react-router"
 import { AppShell, NAVIGATION } from "../components/app-shell"
+import { KillSwitch } from "../lib/kill-switch"
 import { NotFoundPage } from "../components/not-found"
 
 function RootLayout() {
@@ -10,7 +11,7 @@ function RootLayout() {
     : NAVIGATION.find((item) => item.href === activePath)?.label ?? "Page not found"
 
   return (
-    <AppShell activePath={activePath} pageTitle={pageTitle}>
+    <AppShell activePath={activePath} pageTitle={pageTitle} headerAction={activePath === "/login" ? undefined : <KillSwitch />}>
       <Outlet />
     </AppShell>
   )

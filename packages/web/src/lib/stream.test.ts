@@ -118,6 +118,9 @@ describe("project event stream", () => {
   it("invalidates project runs when a run state event arrives", () => {
     const { queryClient, sources, store } = setup()
     queryClient.setQueryData(["project-runs", "project-1"], [{ id: "run-1", state: "queued" }])
+    queryClient.setQueryData(["automation-runs", "project-1"], [{ id: "run-1", state: "queued" }])
+    queryClient.setQueryData(["runs"], [{ id: "run-1", state: "queued" }])
+    queryClient.setQueryData(["run", "run-1"], { id: "run-1", state: "queued" })
     store.start(4)
 
     sources[0]?.emit("entity", {
@@ -131,6 +134,39 @@ describe("project event stream", () => {
     })
 
     expect(queryClient.getQueryState(["project-runs", "project-1"])?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(["automation-runs", "project-1"])?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(["runs"])?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(["run", "run-1"])?.isInvalidated).toBe(true)
+    store.close()
+  })
+
+  it("invalidates schedule, preview, and loop queries for their entity events", () => {
+    const { queryClient, sources, store } = setup()
+    queryClient.setQueryData(["schedules", "project-1"], [])
+    queryClient.setQueryData(["schedule-preview", "schedule-1"], [])
+    queryClient.setQueryData(["loops", "project-1"], [])
+    store.start(4)
+
+    sources[0]?.emit("entity", {
+      schemaVersion: 1,
+      seq: 5,
+      type: "schedule.updated",
+      entity: { kind: "schedule", id: "schedule-1", revision: 2 },
+      projectId: "project-1",
+      data: { id: "schedule-1", state: "paused" },
+    })
+    sources[0]?.emit("entity", {
+      schemaVersion: 1,
+      seq: 6,
+      type: "loop.updated",
+      entity: { kind: "loop", id: "loop-1", revision: 2 },
+      projectId: "project-1",
+      data: { id: "loop-1", state: "running" },
+    })
+
+    expect(queryClient.getQueryState(["schedules", "project-1"])?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(["schedule-preview", "schedule-1"])?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(["loops", "project-1"])?.isInvalidated).toBe(true)
     store.close()
   })
 
