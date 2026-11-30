@@ -569,7 +569,8 @@ Shared-file rules that make the waves safe: all daemon dependencies are added by
 - [ ] F1. Plan compliance audit
   Recommended task executor category: unspecified-high
   Check every todo's acceptance criteria and Must NOT have against the repo: `rg -n "oh-my-openagent" packages --glob '!**/test/**'` finds no imports; `rg -n "writeFile|appendFile|rm\(|unlink" packages/daemon/src packages/store/src` shows no path under an omo agent dir; `git -C /Users/tglenn/src/omo-agent-viewer status --porcelain` and `log -1` unchanged since todo 2 ran; `shasum -a 256 ~/Library/LaunchAgents/ai.omo.*.plist` equals the todo-1 baseline and `env PATH="<baseline PATH>" sh -c 'readlink -f $(which bun)'` equals the baseline bun path; `rg -n "BUN_INSTALL" packages/daemon/src` only in the env-scrub denylist; `rg -n "permission_preset" packages/daemon/src` shows no preset passed to `create`, and `omo host session prompt` appears only in the gateway's `releaseHold`; evidence files exist for every todo. Evidence `.omo/evidence/F1-omo-daemonic.md`.
-- [ ] F2. Code quality review
+- [x] F2. Code quality review
+  Accepted (2026-11-30, `124ed6f`): typecheck, root suite 606/0, `bun test packages/web` 42/0 and the web build pass; omo state reading lives in `packages/store`; no sleeps in tests (the `setTimeout` uses outside fakes are bounded deadlines and live-only wall-clock adapters); `packages/tui/src/viewer-model.ts` (1,295 lines) is flagged as the only file over 600 lines. `.omo/evidence/F2-omo-daemonic.md`.
   Recommended task executor category: unspecified-high
   `bun run typecheck`, `bun run test`, `bun test packages/web`, `bun run --cwd packages/web build` all exit 0; review for dead code, duplicated readers (store is the only reader), sleeps in tests (`rg -n "setTimeout|Bun.sleep" packages/*/test` only inside fakes), oversized files (>600 lines flagged). Evidence `.omo/evidence/F2-omo-daemonic.md`.
 - [ ] F3. Real manual QA
